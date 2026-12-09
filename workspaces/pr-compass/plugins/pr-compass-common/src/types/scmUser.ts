@@ -38,6 +38,7 @@ export type ScmUserAccountType =
  * @public
  */
 export type ScmUser = {
+  /** Unique SCM user ID across sources, e.g. `host/username`. */
   id: string;
   username: string;
   /** Account kind, {@link ScmUserAccountTypes.User} when the SCM does not distinguish bots. */

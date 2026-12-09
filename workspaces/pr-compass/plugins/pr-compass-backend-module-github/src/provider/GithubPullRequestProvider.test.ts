@@ -1,0 +1,495 @@
+/*
+ * Copyright Red Hat, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { mockServices } from '@backstage/backend-test-utils';
+import { ConfigReader } from '@backstage/config';
+import { GraphqlResponseError } from '@octokit/graphql';
+import { SourceErrorCodes } from '@red-hat-developer-hub/backstage-plugin-pr-compass-common';
+import { PullRequestProviderError } from '@red-hat-developer-hub/backstage-plugin-pr-compass-node';
+import {
+  githubCommentNode,
+  githubPullRequestDetailsNode,
+  githubPullRequestNode,
+} from '../../__fixtures__/githubNode';
+import { GithubPullRequestProvider } from './GithubPullRequestProvider';
+import { MAX_SEARCH_REQUESTS, SEARCH_PAGE_SIZE } from '../constants';
+import { buildReviewRequestsSearchQuery } from '../api/queries';
+
+const mockedGraphql = jest.fn();
+const mockedDefaults = jest.fn((_arg: unknown) => mockedGraphql);
+
+jest.mock('@octokit/graphql', () => ({
+  ...jest.requireActual('@octokit/graphql'),
+  graphql: {
+    defaults: (arg: unknown) => mockedDefaults(arg),
+  },
+}));
+
+const TOKEN = 'ghu_caller_token';
+const HOST = 'github.com';
+const LIST_OPTIONS = {
+  host: HOST,
+  token: TOKEN,
+  limit: 100,
+  ownedRepositories: [],
+};
+
+function searchResponse(
+  nodes: Array<ReturnType<typeof githubPullRequestNode> | null>,
+  options: { hasNextPage?: boolean; endCursor?: string } = {},
+) {
+  return {
+    search: {
+      issueCount: nodes.length,
+      pageInfo: {
+        hasNextPage: options.hasNextPage ?? false,
+        endCursor: options.endCursor ?? null,
+      },
+      nodes,
+    },
+  };
+}
+
+function viewerResponse(login = 'jdoe') {
+  return { viewer: { login } };
+}
+
+/** Rejects like @octokit/request does for HTTP-level failures. */
+function httpError(status: number, headers: Record<string, string> = {}) {
+  return Object.assign(new Error(`Request failed with status ${status}`), {
+    status,
+    headers,
+  });
+}
+
+/** Builds a GraphqlResponseError rejection for GraphQL-level failures. */
+function graphqlError(errors: Array<{ type?: string; message?: string }>) {
+  return new GraphqlResponseError({} as never, {}, {
+    data: null,
+    errors,
+  } as never);
+}
+
+describe('GithubPullRequestProvider', () => {
+  let provider: GithubPullRequestProvider;
+  let logger: ReturnType<typeof mockServices.logger.mock>;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    logger = mockServices.logger.mock();
+    provider = GithubPullRequestProvider.fromConfig(
+      new ConfigReader({
+        integrations: { github: [{ host: HOST }] },
+      }),
+      { logger },
+    );
+  });
+
+  describe('listPullRequests', () => {
+    it('gathers direct review requests with the caller login', async () => {
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse('jdoe');
+        }
+        return searchResponse([githubPullRequestNode({ number: 1 })]);
+      });
+
+      const result = await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(result).toEqual({
+        items: [
+          expect.objectContaining({
+            id: 'github.com/acme/platform#1',
+            provider: 'github',
+            host: HOST,
+            repo: 'acme/platform',
+          }),
+        ],
+        truncated: false,
+      });
+      expect(mockedGraphql).toHaveBeenCalledWith(
+        expect.stringContaining('query reviewRequests'),
+        expect.objectContaining({
+          searchQuery: buildReviewRequestsSearchQuery('jdoe'),
+          first: SEARCH_PAGE_SIZE,
+        }),
+      );
+    });
+
+    it('uses only the caller token against the configured host', async () => {
+      mockedGraphql.mockResolvedValue(viewerResponse());
+
+      await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(mockedDefaults).toHaveBeenCalledWith({
+        baseUrl: 'https://api.github.com',
+        headers: { authorization: `Bearer ${TOKEN}` },
+      });
+    });
+
+    it('resolves the apiBaseUrl of GitHub Enterprise hosts', async () => {
+      const gheProvider = GithubPullRequestProvider.fromConfig(
+        new ConfigReader({
+          integrations: { github: [{ host: 'ghe.example.com' }] },
+        }),
+        { logger },
+      );
+      mockedGraphql.mockResolvedValue(viewerResponse());
+
+      await gheProvider.listPullRequests({
+        ...LIST_OPTIONS,
+        host: 'ghe.example.com',
+      });
+
+      expect(mockedDefaults).toHaveBeenCalledWith(
+        expect.objectContaining({ baseUrl: 'https://ghe.example.com/api/v3' }),
+      );
+    });
+
+    it('fetches pages until the search is exhausted', async () => {
+      mockedGraphql.mockImplementation(
+        async (query: string, variables: { after?: string }) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse();
+          }
+          if (!variables.after) {
+            return searchResponse(
+              Array.from({ length: SEARCH_PAGE_SIZE }, (_, i) =>
+                githubPullRequestNode({ number: i + 1 }),
+              ),
+              { hasNextPage: true, endCursor: 'cursor-1' },
+            );
+          }
+          return searchResponse([githubPullRequestNode({ number: 999 })]);
+        },
+      );
+
+      const result = await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(result.items).toHaveLength(SEARCH_PAGE_SIZE + 1);
+      expect(result.truncated).toBe(false);
+      expect(mockedGraphql).toHaveBeenCalledTimes(3);
+      expect(mockedGraphql).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({ after: 'cursor-1' }),
+      );
+    });
+
+    it('requests at most the remaining gather cap', async () => {
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        return searchResponse([]);
+      });
+
+      await provider.listPullRequests({ ...LIST_OPTIONS, limit: 3 });
+
+      expect(mockedGraphql).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ first: 3 }),
+      );
+    });
+
+    it('reports truncation when the gather cap cuts the search short', async () => {
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        return searchResponse([githubPullRequestNode({ number: 1 })], {
+          hasNextPage: true,
+          endCursor: 'cursor-1',
+        });
+      });
+
+      const result = await provider.listPullRequests({
+        ...LIST_OPTIONS,
+        limit: 1,
+      });
+
+      expect(result.items).toHaveLength(1);
+      expect(result.truncated).toBe(true);
+    });
+
+    it('bounds the number of search requests and reports truncation', async () => {
+      let page = 0;
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        page += 1;
+        const offset = (page - 1) * SEARCH_PAGE_SIZE;
+        return searchResponse(
+          Array.from({ length: SEARCH_PAGE_SIZE }, (_, i) =>
+            githubPullRequestNode({ number: offset + i + 1 }),
+          ),
+          { hasNextPage: true, endCursor: `cursor-${page}` },
+        );
+      });
+
+      const result = await provider.listPullRequests({
+        ...LIST_OPTIONS,
+        limit: 1000,
+      });
+
+      expect(mockedGraphql).toHaveBeenCalledTimes(1 + MAX_SEARCH_REQUESTS);
+      expect(result.items).toHaveLength(SEARCH_PAGE_SIZE * MAX_SEARCH_REQUESTS);
+      expect(result.truncated).toBe(true);
+    });
+
+    it('deduplicates pull requests that appear in multiple pages', async () => {
+      mockedGraphql.mockImplementation(
+        async (query: string, variables: { after?: string }) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse();
+          }
+          if (!variables.after) {
+            return searchResponse([githubPullRequestNode({ number: 1 })], {
+              hasNextPage: true,
+              endCursor: 'cursor-1',
+            });
+          }
+          return searchResponse([githubPullRequestNode({ number: 1 })]);
+        },
+      );
+
+      const result = await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(result.items.map(item => item.id)).toEqual([
+        'github.com/acme/platform#1',
+      ]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('duplicate'),
+      );
+    });
+
+    it('skips nodes without a resolvable repository', async () => {
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        return searchResponse([
+          githubPullRequestNode({ repository: null }),
+          githubPullRequestNode({ number: 2 }),
+          null,
+        ]);
+      });
+
+      const result = await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(result.items.map(item => item.number)).toEqual([2]);
+    });
+
+    it.each([
+      ['expired credentials', httpError(401), SourceErrorCodes.UNAUTHORIZED],
+      [
+        'throttling',
+        httpError(403, { 'x-ratelimit-remaining': '0' }),
+        SourceErrorCodes.RATE_LIMITED,
+      ],
+      ['inaccessible repositories', httpError(403), SourceErrorCodes.FORBIDDEN],
+      ['missing host', httpError(404), SourceErrorCodes.NOT_FOUND],
+      [
+        'rejected credentials in the GraphQL body',
+        graphqlError([{ type: 'BAD_CREDENTIALS', message: 'Bad credentials' }]),
+        SourceErrorCodes.UNAUTHORIZED,
+      ],
+      [
+        'GraphQL rate limit',
+        graphqlError([
+          { type: 'RATE_LIMITED', message: 'API rate limit exceeded' },
+        ]),
+        SourceErrorCodes.RATE_LIMITED,
+      ],
+      [
+        'GraphQL not found',
+        graphqlError([
+          { type: 'NOT_FOUND', message: 'Could not resolve to a Repository' },
+        ]),
+        SourceErrorCodes.NOT_FOUND,
+      ],
+      [
+        'network failure',
+        new Error('socket hang up'),
+        SourceErrorCodes.FETCH_FAILED,
+      ],
+    ])('reports a safe error for %s', async (_name, error, expectedCode) => {
+      mockedGraphql.mockRejectedValue(error);
+
+      await expect(
+        provider.listPullRequests(LIST_OPTIONS),
+      ).rejects.toMatchObject({ code: expectedCode });
+    });
+
+    it('reports a missing GitHub integration for the host', async () => {
+      await expect(
+        provider.listPullRequests({
+          ...LIST_OPTIONS,
+          host: 'unknown.example.com',
+        }),
+      ).rejects.toMatchObject({ code: SourceErrorCodes.FETCH_FAILED });
+    });
+
+    it('does not leak the caller token in errors or logs', async () => {
+      mockedGraphql.mockRejectedValue(httpError(401));
+
+      const error: unknown = await provider
+        .listPullRequests(LIST_OPTIONS)
+        .catch((caught: unknown) => caught);
+
+      const logged = JSON.stringify(
+        logger.error.mock.calls.concat(logger.warn.mock.calls),
+      );
+      expect(String((error as Error)?.message ?? '')).not.toContain(TOKEN);
+      expect(logged).not.toContain(TOKEN);
+    });
+  });
+
+  describe('getPullRequest', () => {
+    it('fetches a single pull request with the caller token', async () => {
+      mockedGraphql.mockResolvedValue({
+        repository: {
+          pullRequest: githubPullRequestDetailsNode(
+            {
+              number: 42,
+              repository: { nameWithOwner: 'acme/platform' },
+            },
+            [githubCommentNode()],
+          ),
+        },
+      });
+
+      const details = await provider.getPullRequest({
+        host: HOST,
+        token: TOKEN,
+        repo: 'acme/platform',
+        number: 42,
+        commentsLimit: 50,
+      });
+
+      expect(mockedGraphql).toHaveBeenCalledWith(
+        expect.stringContaining('query pullRequest'),
+        expect.objectContaining({
+          owner: 'acme',
+          name: 'platform',
+          number: 42,
+          commentsFirst: 50,
+        }),
+      );
+      expect(details.id).toBe('github.com/acme/platform#42');
+      expect(details.comments).toHaveLength(1);
+    });
+
+    it('clamps the comments page size to the GitHub maximum', async () => {
+      mockedGraphql.mockResolvedValue({ repository: null });
+
+      await provider
+        .getPullRequest({
+          host: HOST,
+          token: TOKEN,
+          repo: 'acme/platform',
+          number: 1,
+          commentsLimit: 500,
+        })
+        .catch((error: unknown) => error);
+
+      expect(mockedGraphql).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ commentsFirst: 100 }),
+      );
+    });
+
+    it('reports a missing pull request as NOT_FOUND', async () => {
+      mockedGraphql.mockResolvedValue({ repository: null });
+
+      await expect(
+        provider.getPullRequest({
+          host: HOST,
+          token: TOKEN,
+          repo: 'acme/platform',
+          number: 42,
+          commentsLimit: 50,
+        }),
+      ).rejects.toMatchObject({ code: SourceErrorCodes.NOT_FOUND });
+    });
+
+    it('reports a GraphQL not-found error as NOT_FOUND', async () => {
+      mockedGraphql.mockRejectedValue(
+        graphqlError([
+          { type: 'NOT_FOUND', message: 'Could not resolve to a Repository' },
+        ]),
+      );
+
+      await expect(
+        provider.getPullRequest({
+          host: HOST,
+          token: TOKEN,
+          repo: 'acme/platform',
+          number: 42,
+          commentsLimit: 50,
+        }),
+      ).rejects.toMatchObject({ code: SourceErrorCodes.NOT_FOUND });
+    });
+
+    it('reports an invalid repository as NOT_FOUND', async () => {
+      await expect(
+        provider.getPullRequest({
+          host: HOST,
+          token: TOKEN,
+          repo: 'not-a-repo',
+          number: 42,
+          commentsLimit: 50,
+        }),
+      ).rejects.toMatchObject({ code: SourceErrorCodes.NOT_FOUND });
+
+      expect(mockedGraphql).not.toHaveBeenCalled();
+    });
+
+    it('reports expired credentials as UNAUTHORIZED', async () => {
+      mockedGraphql.mockRejectedValue(
+        graphqlError([{ type: 'BAD_CREDENTIALS', message: 'Bad credentials' }]),
+      );
+
+      await expect(
+        provider.getPullRequest({
+          host: HOST,
+          token: TOKEN,
+          repo: 'acme/platform',
+          number: 42,
+          commentsLimit: 50,
+        }),
+      ).rejects.toMatchObject({ code: SourceErrorCodes.UNAUTHORIZED });
+    });
+
+    it('passes provider errors through unchanged', async () => {
+      const error = new PullRequestProviderError(
+        SourceErrorCodes.RATE_LIMITED,
+        'already classified',
+      );
+      mockedGraphql.mockRejectedValue(error);
+
+      await expect(
+        provider.getPullRequest({
+          host: HOST,
+          token: TOKEN,
+          repo: 'acme/platform',
+          number: 42,
+          commentsLimit: 50,
+        }),
+      ).rejects.toBe(error);
+    });
+  });
+});

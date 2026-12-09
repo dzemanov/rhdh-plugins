@@ -1,0 +1,217 @@
+/*
+ * Copyright Red Hat, Inc.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * Actor types returned by GitHub for pull request authors and commenters.
+ *
+ * @internal
+ */
+export const GithubActorTypes = {
+  User: 'User',
+  Bot: 'Bot',
+} as const;
+
+/**
+ * An actor type returned by GitHub.
+ *
+ * @internal
+ */
+export type GithubActorType =
+  (typeof GithubActorTypes)[keyof typeof GithubActorTypes];
+
+/**
+ * States of a GitHub pull request review.
+ *
+ * @internal
+ */
+export const GithubReviewStates = {
+  Approved: 'APPROVED',
+  ChangesRequested: 'CHANGES_REQUESTED',
+  Commented: 'COMMENTED',
+  Dismissed: 'DISMISSED',
+  Pending: 'PENDING',
+} as const;
+
+/**
+ * A state of a GitHub pull request review.
+ *
+ * @internal
+ */
+export type GithubReviewState =
+  (typeof GithubReviewStates)[keyof typeof GithubReviewStates];
+
+/**
+ * Whether GitHub reports a pull request as mergeable.
+ *
+ * @internal
+ */
+export const GithubMergeableStates = {
+  Mergeable: 'MERGEABLE',
+  Conflicting: 'CONFLICTING',
+  Unknown: 'UNKNOWN',
+} as const;
+
+/**
+ * Whether GitHub reports a pull request as mergeable.
+ *
+ * @internal
+ */
+export type GithubMergeableState =
+  (typeof GithubMergeableStates)[keyof typeof GithubMergeableStates];
+
+/**
+ * Branch protection review decisions reported by GitHub.
+ *
+ * @internal
+ */
+export const GithubReviewDecisions = {
+  Approved: 'APPROVED',
+  ChangesRequested: 'CHANGES_REQUESTED',
+  ReviewRequired: 'REVIEW_REQUIRED',
+} as const;
+
+/**
+ * A branch protection review decision reported by GitHub.
+ *
+ * @internal
+ */
+export type GithubReviewDecision =
+  (typeof GithubReviewDecisions)[keyof typeof GithubReviewDecisions];
+
+/**
+ * Aggregated states of GitHub checks and statuses.
+ *
+ * @internal
+ */
+export const GithubStatusCheckStates = {
+  Success: 'SUCCESS',
+  Failure: 'FAILURE',
+  Error: 'ERROR',
+  Pending: 'PENDING',
+  Expected: 'EXPECTED',
+} as const;
+
+/**
+ * An aggregated state of GitHub checks and statuses.
+ *
+ * @internal
+ */
+export type GithubStatusCheckState =
+  (typeof GithubStatusCheckStates)[keyof typeof GithubStatusCheckStates];
+
+/**
+ * A GitHub actor, e.g. a pull request author.
+ *
+ * @internal
+ */
+export type GithubActor = {
+  __typename?: string | null;
+  login?: string | null;
+  /** Display name, present on `User` actors only. */
+  name?: string | null;
+  avatarUrl?: string | null;
+};
+
+/**
+ * The viewer's most recent review of a pull request.
+ *
+ * @internal
+ */
+export type GithubViewerReview = {
+  state: GithubReviewState;
+  /** Commit the review was submitted against. */
+  commit?: { oid?: string | null } | null;
+};
+
+/**
+ * A pull request node of a GitHub GraphQL response.
+ *
+ * @internal
+ */
+export type GithubPullRequestNode = {
+  number: number;
+  url: string;
+  title: string;
+  updatedAt: string;
+  isDraft: boolean;
+  headRefOid: string;
+  mergeable: GithubMergeableState;
+  reviewDecision?: GithubReviewDecision | null;
+  viewerLatestReview?: GithubViewerReview | null;
+  statusCheckRollup?: { state?: GithubStatusCheckState | null } | null;
+  repository?: { nameWithOwner?: string | null } | null;
+  author?: GithubActor | null;
+};
+
+/**
+ * A comment node of a GitHub GraphQL response.
+ *
+ * @internal
+ */
+export type GithubCommentNode = {
+  databaseId?: number | null;
+  body?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  author?: GithubActor | null;
+};
+
+/**
+ * A pull request node with comments, for `getPullRequest`.
+ *
+ * @internal
+ */
+export type GithubPullRequestDetailsNode = GithubPullRequestNode & {
+  body?: string | null;
+  comments?: {
+    totalCount?: number | null;
+    nodes?: Array<GithubCommentNode | null> | null;
+  } | null;
+};
+
+/**
+ * Response of the viewer login query.
+ *
+ * @internal
+ */
+export type GithubViewerResponse = {
+  viewer?: { login?: string | null } | null;
+};
+
+/**
+ * Response of the review requests search query.
+ *
+ * @internal
+ */
+export type GithubReviewRequestsResponse = {
+  search?: {
+    issueCount?: number | null;
+    pageInfo?: {
+      hasNextPage?: boolean | null;
+      endCursor?: string | null;
+    } | null;
+    nodes?: Array<GithubPullRequestNode | null> | null;
+  } | null;
+};
+
+/**
+ * Response of the single pull request query.
+ *
+ * @internal
+ */
+export type GithubPullRequestResponse = {
+  repository?: { pullRequest?: GithubPullRequestDetailsNode | null } | null;
+};

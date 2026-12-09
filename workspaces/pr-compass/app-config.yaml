@@ -45,6 +45,7 @@ permission:
       - catalog
       - permission
       - pr-compass
+    policies-csv-file: ../../examples/pr-compass-policy.csv
     admin:
       users:
         - name: user:development/guest

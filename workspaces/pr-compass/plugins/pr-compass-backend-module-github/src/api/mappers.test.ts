@@ -80,15 +80,22 @@ describe('toScmUser', () => {
     });
   });
 
-  it('omits optional fields when GitHub does not report them', () => {
+  it('maps a user without a display name', () => {
     expect(
-      toScmUser({ __typename: 'User', login: 'alice' }, 'github.com'),
+      toScmUser(
+        {
+          __typename: 'User',
+          login: 'alice',
+          avatarUrl: 'https://avatars.example/alice',
+        },
+        'github.com',
+      ),
     ).toEqual({
       id: 'github.com/alice',
       username: 'alice',
       accountType: ScmUserAccountTypes.User,
       displayName: undefined,
-      avatarUrl: undefined,
+      avatarUrl: 'https://avatars.example/alice',
     });
   });
 });
@@ -150,12 +157,9 @@ describe('toPullRequest', () => {
   it('returns null when the repository cannot be resolved', () => {
     expect(
       toPullRequest(
-        githubPullRequestNode({ repository: { nameWithOwner: null } }),
+        githubPullRequestNode({ repository: undefined }),
         'github.com',
       ),
-    ).toBeNull();
-    expect(
-      toPullRequest(githubPullRequestNode({ repository: null }), 'github.com'),
     ).toBeNull();
   });
 });
@@ -225,12 +229,11 @@ describe('toPullRequestDetails', () => {
     expect(truncated?.commentsTruncated).toBe(true);
   });
 
-  it('drops comments without an ID or creation timestamp', () => {
+  it('drops comments without an ID', () => {
     const details = toPullRequestDetails(
       githubPullRequestDetailsNode({}, [
         githubCommentNode({ databaseId: 1 }),
-        githubCommentNode({ databaseId: undefined }),
-        githubCommentNode({ createdAt: null }),
+        githubCommentNode({ databaseId: null }),
         null,
       ]),
       'github.com',
@@ -242,7 +245,7 @@ describe('toPullRequestDetails', () => {
   it('returns null when the repository cannot be resolved', () => {
     expect(
       toPullRequestDetails(
-        githubPullRequestDetailsNode({ repository: null }),
+        githubPullRequestDetailsNode({ repository: undefined }),
         'github.com',
       ),
     ).toBeNull();

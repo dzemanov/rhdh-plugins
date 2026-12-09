@@ -54,19 +54,18 @@ export function toScmUser(
   author: GithubActor | null | undefined,
   host: string,
 ): ScmUser {
-  const login = author?.login;
-  if (!login) {
+  if (!author) {
     return ghostUser(host);
   }
   return {
-    id: `${host}/${login}`,
-    username: login,
+    id: `${host}/${author.login}`,
+    username: author.login,
     accountType:
-      author?.__typename === GithubActorTypes.Bot
+      author.__typename === GithubActorTypes.Bot
         ? ScmUserAccountTypes.Bot
         : ScmUserAccountTypes.User,
-    displayName: author?.name ?? undefined,
-    avatarUrl: author?.avatarUrl ?? undefined,
+    displayName: author.name ?? undefined,
+    avatarUrl: author.avatarUrl,
   };
 }
 
@@ -93,8 +92,7 @@ export function toCIState(
 }
 
 /**
- * Maps a GitHub pull request node, or `null` when its repository cannot be
- * resolved.
+ * Maps a GitHub pull request node.
  *
  * @internal
  */
@@ -103,7 +101,7 @@ export function toPullRequest(
   host: string,
 ): PullRequest | null {
   const repo = node.repository?.nameWithOwner;
-  if (!repo || !node.number) {
+  if (!repo) {
     return null;
   }
   return {
@@ -121,9 +119,8 @@ export function toPullRequest(
 }
 
 /**
- * Maps a GitHub pull request node with comments to pull request details, or
- * `null` when its repository cannot be resolved. Comments without an ID or
- * creation timestamp are dropped.
+ * Maps a GitHub pull request node with comments to pull request details.
+ * Comments without an ID are dropped.
  *
  * @internal
  */
@@ -136,27 +133,25 @@ export function toPullRequestDetails(
     return null;
   }
 
-  const commentNodes = node.comments?.nodes ?? [];
   const comments: PullRequestComment[] = [];
-  for (const comment of commentNodes) {
-    if (!comment?.databaseId || !comment.createdAt) {
+  for (const comment of node.comments.nodes ?? []) {
+    if (!comment || !comment.databaseId) {
       continue;
     }
     comments.push({
       id: String(comment.databaseId),
       author: toScmUser(comment.author, host),
-      body: comment.body ?? '',
+      body: comment.body,
       createdAt: comment.createdAt,
-      updatedAt: comment.updatedAt ?? undefined,
+      updatedAt: comment.updatedAt,
     });
   }
 
   return {
     ...pullRequest,
-    description: node.body ?? '',
+    description: node.body,
     ciStatus: { state: toCIState(node.statusCheckRollup?.state) },
     comments,
-    commentsTruncated:
-      (node.comments?.totalCount ?? comments.length) > comments.length,
+    commentsTruncated: node.comments.totalCount > comments.length,
   };
 }

@@ -35,7 +35,7 @@ import {
  *   never `NeedsReview`.
  * - `MergeReady` — the user does not owe a review, the pull request is not a
  *   draft, GitHub reports it mergeable, and required reviews and checks are
- *   satisfied. This does not mean the GitHub auto-merge switch is on.
+ *   satisfied.
  * - `InProgress` — everything else, including drafts and pull requests where
  *   the user already requested changes.
  *

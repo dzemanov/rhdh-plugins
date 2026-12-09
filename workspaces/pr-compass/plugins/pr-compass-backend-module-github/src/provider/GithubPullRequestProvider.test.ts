@@ -130,7 +130,12 @@ describe('GithubPullRequestProvider', () => {
     });
 
     it('uses only the caller token against the configured host', async () => {
-      mockedGraphql.mockResolvedValue(viewerResponse());
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        return searchResponse([]);
+      });
 
       await provider.listPullRequests(LIST_OPTIONS);
 
@@ -147,7 +152,12 @@ describe('GithubPullRequestProvider', () => {
         }),
         { logger },
       );
-      mockedGraphql.mockResolvedValue(viewerResponse());
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        return searchResponse([]);
+      });
 
       await gheProvider.listPullRequests({
         ...LIST_OPTIONS,
@@ -282,7 +292,7 @@ describe('GithubPullRequestProvider', () => {
           return viewerResponse();
         }
         return searchResponse([
-          githubPullRequestNode({ repository: null }),
+          githubPullRequestNode({ repository: undefined }),
           githubPullRequestNode({ number: 2 }),
           null,
         ]);

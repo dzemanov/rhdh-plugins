@@ -92,13 +92,7 @@ export class GithubClient {
   async getViewerLogin(options: GithubRequestOptions): Promise<string> {
     const client = this.createClient(options);
     const response = await client<GithubViewerResponse>(VIEWER_LOGIN_QUERY);
-    const login = response.viewer?.login;
-    if (!login) {
-      throw new Error(
-        `GitHub did not return a login for host '${options.host}'`,
-      );
-    }
-    return login;
+    return response.viewer.login;
   }
 
   /** Searches the open pull requests that directly request the login's review. */
@@ -118,7 +112,7 @@ export class GithubClient {
 
     const items: PullRequest[] = [];
     let skippedCount = 0;
-    for (const node of response.search?.nodes ?? []) {
+    for (const node of response.search.nodes ?? []) {
       const pullRequest = node ? toPullRequest(node, host) : null;
       if (pullRequest) {
         items.push(pullRequest);
@@ -129,15 +123,12 @@ export class GithubClient {
     return {
       items,
       skippedCount,
-      hasNextPage: Boolean(response.search?.pageInfo?.hasNextPage),
-      endCursor: response.search?.pageInfo?.endCursor ?? undefined,
+      hasNextPage: response.search.pageInfo.hasNextPage,
+      endCursor: response.search.pageInfo.endCursor ?? undefined,
     };
   }
 
-  /**
-   * Fetches a single pull request with its recent comments, or `null` when
-   * it does not exist or cannot be mapped.
-   */
+  /** Fetches a single pull request with its recent comments. */
   async getPullRequest(
     options: GithubPullRequestOptions,
   ): Promise<PullRequestDetails | null> {

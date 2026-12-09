@@ -118,11 +118,10 @@ export type GithubStatusCheckState =
  * @internal
  */
 export type GithubActor = {
-  __typename?: string | null;
-  login?: string | null;
-  /** Display name, present on `User` actors only. */
+  __typename: string;
+  login: string;
+  avatarUrl: string;
   name?: string | null;
-  avatarUrl?: string | null;
 };
 
 /**
@@ -133,7 +132,7 @@ export type GithubActor = {
 export type GithubViewerReview = {
   state: GithubReviewState;
   /** Commit the review was submitted against. */
-  commit?: { oid?: string | null } | null;
+  commit?: { oid: string } | null;
 };
 
 /**
@@ -151,8 +150,8 @@ export type GithubPullRequestNode = {
   mergeable: GithubMergeableState;
   reviewDecision?: GithubReviewDecision | null;
   viewerLatestReview?: GithubViewerReview | null;
-  statusCheckRollup?: { state?: GithubStatusCheckState | null } | null;
-  repository?: { nameWithOwner?: string | null } | null;
+  statusCheckRollup?: { state: GithubStatusCheckState } | null;
+  repository?: { nameWithOwner: string };
   author?: GithubActor | null;
 };
 
@@ -162,24 +161,24 @@ export type GithubPullRequestNode = {
  * @internal
  */
 export type GithubCommentNode = {
-  databaseId?: number | null;
-  body?: string | null;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-  author?: GithubActor | null;
+  databaseId: number | null;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  author: GithubActor | null;
 };
 
 /**
- * A pull request node with comments, for `getPullRequest`.
+ * A pull request node with comments, for the single pull request query.
  *
  * @internal
  */
 export type GithubPullRequestDetailsNode = GithubPullRequestNode & {
-  body?: string | null;
-  comments?: {
-    totalCount?: number | null;
-    nodes?: Array<GithubCommentNode | null> | null;
-  } | null;
+  body: string;
+  comments: {
+    totalCount: number;
+    nodes: Array<GithubCommentNode | null> | null;
+  };
 };
 
 /**
@@ -188,7 +187,7 @@ export type GithubPullRequestDetailsNode = GithubPullRequestNode & {
  * @internal
  */
 export type GithubViewerResponse = {
-  viewer?: { login?: string | null } | null;
+  viewer: { login: string };
 };
 
 /**
@@ -197,14 +196,11 @@ export type GithubViewerResponse = {
  * @internal
  */
 export type GithubReviewRequestsResponse = {
-  search?: {
-    issueCount?: number | null;
-    pageInfo?: {
-      hasNextPage?: boolean | null;
-      endCursor?: string | null;
-    } | null;
-    nodes?: Array<GithubPullRequestNode | null> | null;
-  } | null;
+  search: {
+    issueCount: number;
+    pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    nodes: Array<GithubPullRequestNode | null> | null;
+  };
 };
 
 /**
@@ -213,5 +209,5 @@ export type GithubReviewRequestsResponse = {
  * @internal
  */
 export type GithubPullRequestResponse = {
-  repository?: { pullRequest?: GithubPullRequestDetailsNode | null } | null;
+  repository: { pullRequest: GithubPullRequestDetailsNode | null } | null;
 };

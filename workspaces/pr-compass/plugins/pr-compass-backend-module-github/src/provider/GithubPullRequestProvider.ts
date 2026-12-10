@@ -141,10 +141,13 @@ export class GithubPullRequestProvider implements PullRequestProvider {
     let requests = 0;
 
     const merge = (page: { items: PullRequest[]; skippedCount: number }) => {
-      let skippedCount = page.skippedCount;
+      if (page.skippedCount > 0) {
+        this.logger.warn(
+          `Skipped ${page.skippedCount} unusable pull request(s) from GitHub host '${host}'`,
+        );
+      }
       for (const pullRequest of page.items) {
         if (seenIds.has(pullRequest.id)) {
-          skippedCount += 1;
           continue;
         }
         if (items.length >= limit) {
@@ -152,11 +155,6 @@ export class GithubPullRequestProvider implements PullRequestProvider {
         }
         seenIds.add(pullRequest.id);
         items.push(pullRequest);
-      }
-      if (skippedCount > 0) {
-        this.logger.warn(
-          `Skipped ${skippedCount} unusable or duplicate pull request(s) from GitHub host '${host}'`,
-        );
       }
     };
 

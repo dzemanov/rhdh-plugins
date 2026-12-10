@@ -543,9 +543,7 @@ describe('GithubPullRequestProvider', () => {
       expect(result.items.map(item => item.id)).toEqual([
         'github.com/acme/platform#1',
       ]);
-      expect(logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('duplicate'),
-      );
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('skips nodes without a resolvable repository', async () => {

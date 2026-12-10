@@ -39,13 +39,13 @@ import {
  *
  * Pull requests not awaiting the user's review, e.g. from owned
  * repositories, are never `NeedsReview` — classify them with
- * `requested` set to false.
+ * `awaitingViewerReview` set to false.
  *
  * @internal
  */
 export function classifyGithubBadge(
   node: GithubPullRequestNode,
-  requested = true,
+  awaitingViewerReview = true,
 ): PullRequestBadge {
   if (node.isDraft) {
     return PullRequestBadges.InProgress;
@@ -60,7 +60,7 @@ export function classifyGithubBadge(
   const approvedCurrentHead =
     review?.state === GithubReviewStates.Approved && onCurrentHead;
   if (!approvedCurrentHead) {
-    return requested
+    return awaitingViewerReview
       ? PullRequestBadges.NeedsReview
       : PullRequestBadges.InProgress;
   }

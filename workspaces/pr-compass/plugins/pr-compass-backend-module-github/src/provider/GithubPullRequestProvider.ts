@@ -139,13 +139,10 @@ export class GithubPullRequestProvider implements PullRequestProvider {
     const items: PullRequest[] = [];
     const seenIds = new Set<string>();
     let requests = 0;
+    let unusableCount = 0;
 
     const merge = (page: { items: PullRequest[]; skippedCount: number }) => {
-      if (page.skippedCount > 0) {
-        this.logger.warn(
-          `Skipped ${page.skippedCount} unusable pull request(s) from GitHub host '${host}'`,
-        );
-      }
+      unusableCount += page.skippedCount;
       for (const pullRequest of page.items) {
         if (seenIds.has(pullRequest.id)) {
           continue;
@@ -155,6 +152,13 @@ export class GithubPullRequestProvider implements PullRequestProvider {
         }
         seenIds.add(pullRequest.id);
         items.push(pullRequest);
+      }
+    };
+    const logUnusable = () => {
+      if (unusableCount > 0) {
+        this.logger.warn(
+          `Skipped ${unusableCount} unusable pull request(s) from GitHub host '${host}'`,
+        );
       }
     };
 
@@ -189,9 +193,10 @@ export class GithubPullRequestProvider implements PullRequestProvider {
 
       // The search has more matches than were gathered.
       if (hasNextPage) {
-        this.logger.info(
+        this.logger.debug(
           `GitHub search '${searchQuery}' for host '${host}' was truncated after ${items.length} gathered pull requests`,
         );
+        logUnusable();
         return { items, truncated: true };
       }
     }
@@ -221,6 +226,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
       truncated = truncated || page.truncated;
     }
 
+    logUnusable();
     return { items, truncated: truncated || offset < owned.length };
   }
 }

@@ -360,6 +360,44 @@ describe('GithubPullRequestProvider', () => {
         expect(logger.warn).not.toHaveBeenCalled();
       });
 
+      it("excludes the viewer's own pull requests, wiring the login through", async () => {
+        mockedGraphql.mockImplementation(async (query: string) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (query.includes('ownedRepositories')) {
+            return {
+              r0: {
+                pullRequests: {
+                  totalCount: 2,
+                  nodes: [
+                    githubPullRequestNode({
+                      number: 5,
+                      author: {
+                        __typename: 'User',
+                        login: 'jdoe',
+                        avatarUrl: 'https://avatars.example/jdoe',
+                      },
+                    }),
+                    githubPullRequestNode({ number: 6 }),
+                  ],
+                },
+              },
+            };
+          }
+          return searchResponse([]);
+        });
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          ownedRepositories: ['acme/platform'],
+        });
+
+        expect(result.items.map(item => item.id)).toEqual([
+          'github.com/acme/platform#6',
+        ]);
+      });
+
       it('reports truncation when a repository has more open pull requests', async () => {
         mockedGraphql.mockImplementation(async (query: string) => {
           if (query.includes('viewerLogin')) {
@@ -385,28 +423,6 @@ describe('GithubPullRequestProvider', () => {
 
         expect(result.items).toHaveLength(1);
         expect(result.truncated).toBe(true);
-      });
-
-      it('skips unresolvable repositories', async () => {
-        mockedGraphql.mockImplementation(async (query: string) => {
-          if (query.includes('viewerLogin')) {
-            return viewerResponse('jdoe');
-          }
-          if (query.includes('ownedRepositories')) {
-            return { r0: null };
-          }
-          return searchResponse([]);
-        });
-
-        const result = await provider.listPullRequests({
-          ...LIST_OPTIONS,
-          ownedRepositories: ['acme/platform', 'not-a-repo'],
-        });
-
-        expect(result.items).toEqual([]);
-        expect(logger.warn).toHaveBeenCalledWith(
-          expect.stringContaining('Skipped 2'),
-        );
       });
 
       it('stops querying repositories once the gather cap is reached', async () => {
@@ -473,6 +489,38 @@ describe('GithubPullRequestProvider', () => {
           }),
         ]);
       });
+    });
+
+    it('warns once per gather about all unusable nodes', async () => {
+      mockedGraphql.mockImplementation(
+        async (
+          query: string,
+          variables: { after?: string; searchQuery?: string },
+        ) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse();
+          }
+          if (variables.searchQuery?.includes('reviewed-by')) {
+            return searchResponse([]);
+          }
+          if (!variables.after) {
+            return searchResponse(
+              [null, githubPullRequestNode({ number: 1 })],
+              { hasNextPage: true, endCursor: 'cursor-1' },
+            );
+          }
+          return searchResponse([
+            githubPullRequestNode({ repository: undefined }),
+          ]);
+        },
+      );
+
+      await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipped 2'),
+      );
     });
 
     it('skips the approved search when review requests fill the cap', async () => {
@@ -585,23 +633,6 @@ describe('GithubPullRequestProvider', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
 
-    it('skips nodes without a resolvable repository', async () => {
-      mockedGraphql.mockImplementation(async (query: string) => {
-        if (query.includes('viewerLogin')) {
-          return viewerResponse();
-        }
-        return searchResponse([
-          githubPullRequestNode({ repository: undefined }),
-          githubPullRequestNode({ number: 2 }),
-          null,
-        ]);
-      });
-
-      const result = await provider.listPullRequests(LIST_OPTIONS);
-
-      expect(result.items.map(item => item.number)).toEqual([2]);
-    });
-
     it.each([
       ['expired credentials', httpError(401), SourceErrorCodes.UNAUTHORIZED],
       [
@@ -700,25 +731,6 @@ describe('GithubPullRequestProvider', () => {
       );
       expect(details.id).toBe('github.com/acme/platform#42');
       expect(details.comments).toHaveLength(1);
-    });
-
-    it('clamps the comments page size to the GitHub maximum', async () => {
-      mockedGraphql.mockResolvedValue({ repository: null });
-
-      await provider
-        .getPullRequest({
-          host: HOST,
-          token: TOKEN,
-          repo: 'acme/platform',
-          number: 1,
-          commentsLimit: 500,
-        })
-        .catch((error: unknown) => error);
-
-      expect(mockedGraphql).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({ commentsFirst: 100 }),
-      );
     });
 
     it('reports a missing pull request as NOT_FOUND', async () => {

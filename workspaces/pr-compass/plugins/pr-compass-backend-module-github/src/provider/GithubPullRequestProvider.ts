@@ -41,8 +41,7 @@ import {
 } from '../constants';
 
 /**
- * A pull request provider for GitHub that gathers the open pull requests
- * that request the caller's review.
+ * A pull request provider for GitHub.
  *
  * @internal
  */
@@ -116,11 +115,8 @@ export class GithubPullRequestProvider implements PullRequestProvider {
   }
 
   /**
-   * Gathers the caller's pull requests: the open pull requests requesting
-   * their review first, then the approved ones they reviewed that may be
-   * waiting on a merge. Review requests take priority for the gather cap,
-   * pull requests are deduplicated across the searches, and the request
-   * budget is shared.
+   * Gathers review requests first, then approved pull requests the caller
+   * reviewed, within a shared request budget.
    */
   private async gatherPullRequests(options: {
     host: string;

@@ -31,11 +31,9 @@ import {
  *
  * - `NeedsReview` — the user still owes a review on the current head: the
  *   pull request directly requests their review and their latest review is
- *   neither an approval nor a change request on the current head. A draft is
- *   never `NeedsReview`.
- * - `MergeReady` — the user does not owe a review, the pull request is not a
- *   draft, GitHub reports it mergeable, any required reviews are satisfied,
- *   and checks are green.
+ *   neither an approval nor a change request on the current head.
+ * - `MergeReady` — the user does not owe a review, GitHub reports pull request
+ *   mergeable, any required reviews are satisfied, and checks are green.
  * - `InProgress` — everything else, including drafts and pull requests where
  *   the user's change request on the current head still stands.
  *
@@ -48,7 +46,6 @@ export function classifyGithubBadge(
     return PullRequestBadges.InProgress;
   }
 
-  // A review counts only while the head it was given on is still current.
   const review = node.viewerLatestReview;
   const onCurrentHead = review?.commit?.oid === node.headRefOid;
   if (review?.state === GithubReviewStates.ChangesRequested && onCurrentHead) {
@@ -61,8 +58,7 @@ export function classifyGithubBadge(
     return PullRequestBadges.NeedsReview;
   }
 
-  // A null review decision means the repository requires no reviews, so
-  // the requirement is satisfied by definition.
+  // Null means the repository requires no reviews.
   const requiredReviewsSatisfied =
     node.reviewDecision !== GithubReviewDecisions.ReviewRequired &&
     node.reviewDecision !== GithubReviewDecisions.ChangesRequested;

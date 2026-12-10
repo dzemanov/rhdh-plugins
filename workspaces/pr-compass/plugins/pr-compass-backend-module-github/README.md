@@ -1,6 +1,6 @@
 # PR Compass backend module for GitHub
 
-This is an extension module to the `backstage-plugin-pr-compass-backend` plugin. It registers the GitHub pull request provider, so PR Compass can gather the open pull requests that request the signed-in user's review on the configured GitHub hosts.
+Extension module to the `backstage-plugin-pr-compass-backend` plugin. It registers the GitHub pull request provider for the PR Compass backend to collect open pull requests on configured GitHub hosts that have been requested for review by the currently signed-in user.
 
 ## Prerequisites
 
@@ -13,7 +13,7 @@ integrations:
     - host: github.com
 ```
 
-The integration supplies the host and API location only. All pull request requests run with the user's token from the `x-scm-tokens` header; the module never uses the integration token, a GitHub App token, or any other shared credentials, and it does not store tokens.
+The integration supplies the host and API location. All requests run with the caller's token from the `x-scm-tokens` header, not integrations credentials.
 
 ## Installation
 
@@ -44,24 +44,28 @@ backend.add(
 backend.start();
 ```
 
-## How it works
+## Gathering
 
-- **Gathered pull requests** — the module runs two GitHub searches, most recently updated first: the open pull requests that directly request the signed-in user's review (`user-review-requested:<login>`), then the open, approved pull requests they have reviewed (`reviewed-by:<login> review:approved`) — the pull requests that may be waiting on a merge. Pull requests in repositories that are accessible to the user but not registered in the catalog are included. Review requests take priority for the gather cap and both searches are deduplicated. GitHub team review requests and pull requests from owned repositories are not gathered yet.
-- **Single-pass GraphQL** — each search page fetches every field needed for badge classification together with the pull request (draft state, merge state, review decision, check rollup, and the viewer's latest review), so listing never issues per-pull-request requests.
-- **Bounded requests** — the module requests at most 50 pull requests per search request and at most 20 search requests per list call, shared across both searches, and stops as soon as the gather cap from `prCompass.maxPullRequests` is reached. When matching pull requests were left out, the source is reported as truncated.
-- **Single pull request** — `GET /pull-request` fetches the pull request by its ID with the caller's token, with its description, aggregated CI status, and the most recent comments.
+The module runs two GitHub searches, most recently updated first, and deduplicates the results:
 
-Errors are reported per source with a safe code: `UNAUTHORIZED` for expired or rejected credentials, `RATE_LIMITED` for throttling, `NOT_FOUND` and `FORBIDDEN` for inaccessible pull requests, and `FETCH_FAILED` for anything else. Credentials never appear in logs.
+- `user-review-requested:<login>` — open pull requests requesting the user's review.
+- `reviewed-by:<login> review:approved` — open, approved pull requests the user has reviewed, which may be waiting on a merge.
+
+Pull requests outside the catalog are included. Review requests take priority for the `prCompass.maxPullRequests` gather cap. At most 50 pull requests are fetched per search request and 20 search requests are made per list call; pull requests left out are reported as truncated.
+
+GitHub team review requests and pull requests from owned repositories are not gathered yet.
 
 ## Badges
 
-The module classifies each pull request relative to the signed-in user. See the [PR Compass backend plugin README](../pr-compass-backend/README.md#badges) for the badge API.
+Each pull request is classified relative to the signed-in user. See the [PR Compass backend plugin README](../pr-compass-backend/README.md#badges) for the badge API.
 
-| Badge         | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NeedsReview` | The user still owes a review on the current head: the pull request directly requests their review and their latest review is neither an approval nor a change request on the current head. A review of an older head does not count, so an approval or change request left on an outdated head — for example after the author pushed fixes and re-requested review — still means the user owes a review. A draft is never `NeedsReview`. |
-| `MergeReady`  | The user does not owe a review, the pull request is not a draft, GitHub reports it mergeable, and required reviews and checks are satisfied. This does not mean the GitHub auto-merge switch is on.                                                                                                                                                                                                                                      |
-| `InProgress`  | Everything else, including drafts and pull requests where the user's change request on the current head still stands.                                                                                                                                                                                                                                                                                                                    |
+| Badge         | Rule                                                                                                                                   |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `NeedsReview` | The user owes a review: their latest review is neither an approval nor a change request on the current head. Drafts never count.       |
+| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied. |
+| `InProgress`  | Everything else.                                                                                                                       |
+
+`MergeReady` is independent of the GitHub auto-merge setting.
 
 ## Development
 

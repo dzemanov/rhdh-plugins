@@ -66,8 +66,7 @@ export const VIEWER_LOGIN_QUERY = `
 `;
 
 /**
- * Searches the open pull requests matching a search query. Every field
- * needed to classify a badge is part of the same response.
+ * Searches the open pull requests matching a search query.
  *
  * @internal
  */
@@ -133,8 +132,8 @@ export const PULL_REQUEST_QUERY = `
 `;
 
 /**
- * Builds the GitHub search query for the open pull requests that directly
- * request the given user's review, most recently updated first.
+ * Builds the search query for the pull requests requesting the user's
+ * review.
  *
  * @internal
  */

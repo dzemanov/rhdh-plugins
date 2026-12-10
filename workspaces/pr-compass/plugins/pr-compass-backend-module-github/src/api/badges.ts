@@ -34,8 +34,8 @@ import {
  *   neither an approval nor a change request on the current head. A draft is
  *   never `NeedsReview`.
  * - `MergeReady` — the user does not owe a review, the pull request is not a
- *   draft, GitHub reports it mergeable, and required reviews and checks are
- *   satisfied.
+ *   draft, GitHub reports it mergeable, any required reviews are satisfied,
+ *   and checks are green.
  * - `InProgress` — everything else, including drafts and pull requests where
  *   the user's change request on the current head still stands.
  *
@@ -61,9 +61,15 @@ export function classifyGithubBadge(
     return PullRequestBadges.NeedsReview;
   }
 
+  // A null review decision means the repository requires no reviews, so
+  // the requirement is satisfied by definition.
+  const requiredReviewsSatisfied =
+    node.reviewDecision !== GithubReviewDecisions.ReviewRequired &&
+    node.reviewDecision !== GithubReviewDecisions.ChangesRequested;
+
   const mergeReady =
     node.mergeable === GithubMergeableStates.Mergeable &&
-    node.reviewDecision === GithubReviewDecisions.Approved &&
+    requiredReviewsSatisfied &&
     node.statusCheckRollup?.state === GithubStatusCheckStates.Success;
   return mergeReady
     ? PullRequestBadges.MergeReady

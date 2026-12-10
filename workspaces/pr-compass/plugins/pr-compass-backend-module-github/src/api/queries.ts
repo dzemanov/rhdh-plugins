@@ -143,9 +143,8 @@ export function buildReviewRequestsSearchQuery(login: string): string {
 }
 
 /**
- * Builds the GitHub search query for the open, approved pull requests the
- * given user has reviewed — the pull requests that may be waiting on a
- * merge — most recently updated first.
+ * Builds the GitHub search query for the open, approved pull requests the given
+ * user has reviewed (may be waiting on a merge), most recently updated first.
  *
  * @internal
  */

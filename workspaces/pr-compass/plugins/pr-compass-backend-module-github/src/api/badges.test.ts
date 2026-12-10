@@ -228,6 +228,18 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.MergeReady);
     });
 
+    it('classifies an approved pull request in a repository without required reviews', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+            ...MERGE_READY,
+            reviewDecision: null,
+          }),
+        ),
+      ).toBe(PullRequestBadges.MergeReady);
+    });
+
     it('classifies an approved pull request with an outstanding change request from someone else', () => {
       expect(
         classifyGithubBadge(

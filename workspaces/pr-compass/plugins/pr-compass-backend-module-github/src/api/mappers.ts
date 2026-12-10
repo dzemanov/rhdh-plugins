@@ -99,6 +99,7 @@ export function toCIState(
 export function toPullRequest(
   node: GithubPullRequestNode,
   host: string,
+  requested = true,
 ): PullRequest | null {
   const repo = node.repository?.nameWithOwner;
   if (!repo) {
@@ -113,7 +114,7 @@ export function toPullRequest(
     repo,
     number: node.number,
     updatedAt: node.updatedAt,
-    badge: classifyGithubBadge(node),
+    badge: classifyGithubBadge(node, requested),
     author: toScmUser(node.author, host),
   };
 }

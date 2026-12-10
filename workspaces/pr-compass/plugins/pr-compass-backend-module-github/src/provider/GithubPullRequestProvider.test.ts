@@ -26,7 +26,11 @@ import {
   viewerReview,
 } from '../../__fixtures__/githubNode';
 import { GithubPullRequestProvider } from './GithubPullRequestProvider';
-import { MAX_SEARCH_REQUESTS, SEARCH_PAGE_SIZE } from '../constants';
+import {
+  MAX_SEARCH_REQUESTS,
+  OPEN_PULL_REQUESTS_PER_REPOSITORY,
+  SEARCH_PAGE_SIZE,
+} from '../constants';
 import {
   buildReviewedApprovedSearchQuery,
   buildReviewRequestsSearchQuery,
@@ -272,6 +276,164 @@ describe('GithubPullRequestProvider', () => {
       expect(result.items.map(item => item.id)).toEqual([
         'github.com/acme/platform#1',
       ]);
+    });
+
+    describe('owned repositories', () => {
+      it('gathers their open pull requests as not awaiting review', async () => {
+        mockedGraphql.mockImplementation(
+          async (query: string, _variables: Record<string, unknown>) => {
+            if (query.includes('viewerLogin')) {
+              return viewerResponse('jdoe');
+            }
+            if (query.includes('ownedRepositories')) {
+              return {
+                r0: {
+                  pullRequests: {
+                    totalCount: 1,
+                    nodes: [githubPullRequestNode({ number: 5 })],
+                  },
+                },
+              };
+            }
+            return searchResponse([]);
+          },
+        );
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          ownedRepositories: ['acme/platform'],
+        });
+
+        expect(result.items).toEqual([
+          expect.objectContaining({
+            id: 'github.com/acme/platform#5',
+            badge: 'InProgress',
+          }),
+        ]);
+        expect(result.truncated).toBe(false);
+        expect(mockedGraphql).toHaveBeenCalledWith(
+          expect.stringContaining('r0: repository'),
+          expect.objectContaining({
+            owner0: 'acme',
+            name0: 'platform',
+            first: OPEN_PULL_REQUESTS_PER_REPOSITORY,
+          }),
+        );
+      });
+
+      it('reports truncation when a repository has more open pull requests', async () => {
+        mockedGraphql.mockImplementation(async (query: string) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (query.includes('ownedRepositories')) {
+            return {
+              r0: {
+                pullRequests: {
+                  totalCount: 12,
+                  nodes: [githubPullRequestNode({ number: 5 })],
+                },
+              },
+            };
+          }
+          return searchResponse([]);
+        });
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          ownedRepositories: ['acme/platform'],
+        });
+
+        expect(result.items).toHaveLength(1);
+        expect(result.truncated).toBe(true);
+      });
+
+      it('skips unresolvable repositories', async () => {
+        mockedGraphql.mockImplementation(async (query: string) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (query.includes('ownedRepositories')) {
+            return { r0: null };
+          }
+          return searchResponse([]);
+        });
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          ownedRepositories: ['acme/platform', 'not-a-repo'],
+        });
+
+        expect(result.items).toEqual([]);
+        expect(logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('Skipped 2'),
+        );
+      });
+
+      it('stops querying repositories once the gather cap is reached', async () => {
+        const repositories = Array.from(
+          { length: 26 },
+          (_, i) => `acme/repo-${i}`,
+        );
+        mockedGraphql.mockImplementation(async (query: string) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (query.includes('ownedRepositories')) {
+            return {
+              r0: {
+                pullRequests: {
+                  totalCount: 1,
+                  nodes: [githubPullRequestNode({ number: 5 })],
+                },
+              },
+            };
+          }
+          return searchResponse([]);
+        });
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          limit: 1,
+          ownedRepositories: repositories,
+        });
+
+        expect(result.items).toHaveLength(1);
+        expect(result.truncated).toBe(true);
+        expect(mockedGraphql).not.toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({ owner25: expect.anything() }),
+        );
+      });
+
+      it('deduplicates owned pull requests against review requests', async () => {
+        const requested = githubPullRequestNode({ number: 5 });
+        mockedGraphql.mockImplementation(async (query: string) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (query.includes('ownedRepositories')) {
+            return {
+              r0: {
+                pullRequests: { totalCount: 1, nodes: [requested] },
+              },
+            };
+          }
+          return searchResponse([requested]);
+        });
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          ownedRepositories: ['acme/platform'],
+        });
+
+        expect(result.items).toEqual([
+          expect.objectContaining({
+            id: 'github.com/acme/platform#5',
+            badge: 'NeedsReview',
+          }),
+        ]);
+      });
     });
 
     it('skips the approved search when review requests fill the cap', async () => {

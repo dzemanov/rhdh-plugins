@@ -150,3 +150,46 @@ export function buildReviewRequestsSearchQuery(login: string): string {
 export function buildReviewedApprovedSearchQuery(login: string): string {
   return `is:pr is:open archived:false sort:updated-desc reviewed-by:${login} review:approved`;
 }
+
+/**
+ * Builds one batched query for the repositories: each repository is fetched
+ * under an `r<i>` alias, with its most recently updated open pull requests.
+ *
+ * @internal
+ */
+export function buildOwnedRepositoriesQuery(
+  repositories: Array<{ owner: string; name: string }>,
+  first: number,
+): { query: string; variables: Record<string, string | number> } {
+  const variables: Record<string, string | number> = { first };
+  const declarations: string[] = ['$first: Int!'];
+  const fields: string[] = [];
+
+  repositories.forEach(({ owner, name }, index) => {
+    declarations.push(`$owner${index}: String!`, `$name${index}: String!`);
+    variables[`owner${index}`] = owner;
+    variables[`name${index}`] = name;
+    fields.push(
+      `r${index}: repository(owner: $owner${index}, name: $name${index}) {
+         pullRequests(
+           states: OPEN
+           first: $first
+           orderBy: { field: UPDATED_AT, direction: DESC }
+         ) {
+           totalCount
+           nodes {
+             ...pullRequestFields
+           }
+         }
+       }`,
+    );
+  });
+
+  return {
+    query: `query ownedRepositories(${declarations.join(', ')}) {
+      ${fields.join('\n')}
+    }
+    ${PULL_REQUEST_FIELDS}`,
+    variables,
+  };
+}

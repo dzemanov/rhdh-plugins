@@ -37,6 +37,8 @@ import {
 import {
   GITHUB_PROVIDER_TYPE,
   MAX_SEARCH_REQUESTS,
+  OPEN_PULL_REQUESTS_PER_REPOSITORY,
+  OWNED_REPOSITORIES_PER_REQUEST,
   SEARCH_PAGE_SIZE,
 } from '../constants';
 
@@ -72,10 +74,16 @@ export class GithubPullRequestProvider implements PullRequestProvider {
   async listPullRequests(
     options: ListPullRequestsOptions,
   ): Promise<ListPullRequestsResult> {
-    const { host, token, limit } = options;
+    const { host, token, limit, ownedRepositories } = options;
     try {
       const login = await this.client.getViewerLogin({ host, token });
-      return await this.gatherPullRequests({ host, token, login, limit });
+      return await this.gatherPullRequests({
+        host,
+        token,
+        login,
+        limit,
+        ownedRepositories,
+      });
     } catch (error) {
       throw toGithubPullRequestProviderError(error, host);
     }
@@ -116,18 +124,41 @@ export class GithubPullRequestProvider implements PullRequestProvider {
 
   /**
    * Gathers review requests first, then approved pull requests the caller
-   * reviewed, within a shared request budget.
+   * reviewed, then the open pull requests of the owned repositories, within
+   * a shared request budget. Pull requests are deduplicated across all
+   * sources.
    */
   private async gatherPullRequests(options: {
     host: string;
     token: string;
     login: string;
     limit: number;
+    ownedRepositories: string[];
   }): Promise<ListPullRequestsResult> {
-    const { host, token, login, limit } = options;
+    const { host, token, login, limit, ownedRepositories } = options;
     const items: PullRequest[] = [];
     const seenIds = new Set<string>();
     let requests = 0;
+
+    const merge = (page: { items: PullRequest[]; skippedCount: number }) => {
+      let skippedCount = page.skippedCount;
+      for (const pullRequest of page.items) {
+        if (seenIds.has(pullRequest.id)) {
+          skippedCount += 1;
+          continue;
+        }
+        if (items.length >= limit) {
+          break;
+        }
+        seenIds.add(pullRequest.id);
+        items.push(pullRequest);
+      }
+      if (skippedCount > 0) {
+        this.logger.warn(
+          `Skipped ${skippedCount} unusable or duplicate pull request(s) from GitHub host '${host}'`,
+        );
+      }
+    };
 
     for (const searchQuery of [
       buildReviewRequestsSearchQuery(login),
@@ -152,24 +183,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
           after,
         });
         requests += 1;
-
-        let skippedCount = page.skippedCount;
-        for (const pullRequest of page.items) {
-          if (seenIds.has(pullRequest.id)) {
-            skippedCount += 1;
-            continue;
-          }
-          if (items.length >= limit) {
-            break;
-          }
-          seenIds.add(pullRequest.id);
-          items.push(pullRequest);
-        }
-        if (skippedCount > 0) {
-          this.logger.warn(
-            `Skipped ${skippedCount} unusable or duplicate pull request(s) from GitHub host '${host}'`,
-          );
-        }
+        merge(page);
 
         hasNextPage = page.hasNextPage;
         after = page.endCursor;
@@ -184,6 +198,31 @@ export class GithubPullRequestProvider implements PullRequestProvider {
       }
     }
 
-    return { items, truncated: false };
+    const owned = ownedRepositories;
+    let offset = 0;
+    let truncated = false;
+    while (
+      offset < owned.length &&
+      items.length < limit &&
+      requests < MAX_SEARCH_REQUESTS
+    ) {
+      const batch = owned.slice(
+        offset,
+        offset + OWNED_REPOSITORIES_PER_REQUEST,
+      );
+      const page = await this.client.getOwnedRepositoryPullRequests({
+        host,
+        token,
+        repositories: batch,
+        first: OPEN_PULL_REQUESTS_PER_REPOSITORY,
+      });
+      requests += 1;
+      offset += batch.length;
+      merge(page);
+
+      truncated = truncated || page.truncated;
+    }
+
+    return { items, truncated: truncated || offset < owned.length };
   }
 }

@@ -37,10 +37,15 @@ import {
  * - `InProgress` — everything else, including drafts and pull requests where
  *   the user's change request on the current head still stands.
  *
+ * Pull requests not awaiting the user's review, e.g. from owned
+ * repositories, are never `NeedsReview` — classify them with
+ * `requested` set to false.
+ *
  * @internal
  */
 export function classifyGithubBadge(
   node: GithubPullRequestNode,
+  requested = true,
 ): PullRequestBadge {
   if (node.isDraft) {
     return PullRequestBadges.InProgress;
@@ -55,7 +60,9 @@ export function classifyGithubBadge(
   const approvedCurrentHead =
     review?.state === GithubReviewStates.Approved && onCurrentHead;
   if (!approvedCurrentHead) {
-    return PullRequestBadges.NeedsReview;
+    return requested
+      ? PullRequestBadges.NeedsReview
+      : PullRequestBadges.InProgress;
   }
 
   // Null means the repository requires no reviews.

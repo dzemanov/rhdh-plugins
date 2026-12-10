@@ -182,6 +182,20 @@ export type GithubPullRequestDetailsNode = GithubPullRequestNode & {
 };
 
 /**
+ * Response of an owned repositories query, keyed by the repository alias.
+ *
+ * @internal
+ */
+export type GithubOwnedRepositoriesResponse = {
+  [alias: string]: {
+    pullRequests: {
+      totalCount: number;
+      nodes: Array<GithubPullRequestNode | null> | null;
+    };
+  } | null;
+};
+
+/**
  * Response of the viewer login query.
  *
  * @internal

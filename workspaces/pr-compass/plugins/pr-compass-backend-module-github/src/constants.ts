@@ -25,3 +25,9 @@ export const MAX_SEARCH_REQUESTS = 20;
 
 /** GitHub caps connection page sizes at 100 items. */
 export const MAX_COMMENTS_PAGE_SIZE = 100;
+
+/** Owned repositories queried per request. */
+export const OWNED_REPOSITORIES_PER_REQUEST = 25;
+
+/** Open pull requests fetched per owned repository. */
+export const OPEN_PULL_REQUESTS_PER_REPOSITORY = 10;

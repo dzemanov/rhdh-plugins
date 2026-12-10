@@ -24,11 +24,13 @@ import type {
 import { toPullRequest, toPullRequestDetails } from './mappers';
 import { MAX_COMMENTS_PAGE_SIZE } from '../constants';
 import {
+  buildOwnedRepositoriesQuery,
   PULL_REQUESTS_SEARCH_QUERY,
   PULL_REQUEST_QUERY,
   VIEWER_LOGIN_QUERY,
 } from './queries';
 import type {
+  GithubOwnedRepositoriesResponse,
   GithubPullRequestResponse,
   GithubSearchResponse,
   GithubViewerResponse,
@@ -64,6 +66,23 @@ export type GithubSearchPage = {
   hasNextPage: boolean;
   /** Cursor of the next page, when {@link hasNextPage} is set. */
   endCursor?: string;
+};
+
+/** Options for fetching the open pull requests of owned repositories. */
+export type GithubOwnedRepositoriesOptions = GithubRequestOptions & {
+  /** Repositories in the form of `owner/repo`. */
+  repositories: string[];
+  /** Open pull requests fetched per repository. */
+  first: number;
+};
+
+/** Open pull requests of a batch of owned repositories. */
+export type GithubOwnedRepositoriesPage = {
+  items: PullRequest[];
+  /** Unresolvable repositories and unmapped nodes. */
+  skippedCount: number;
+  /** Whether any repository has more open pull requests than fetched. */
+  truncated: boolean;
 };
 
 /** Options for fetching a single pull request. */
@@ -148,6 +167,61 @@ export class GithubClient {
     );
     const node = response.repository?.pullRequest;
     return node ? toPullRequestDetails(node, host) : null;
+  }
+
+  /**
+   * Fetches the most recently updated open pull requests of a batch of
+   * owned repositories. Their classification treats the caller as not
+   * awaiting review.
+   */
+  async getOwnedRepositoryPullRequests(
+    options: GithubOwnedRepositoriesOptions,
+  ): Promise<GithubOwnedRepositoriesPage> {
+    const { host, token, repositories, first } = options;
+
+    const parsed: Array<{ owner: string; name: string }> = [];
+    let skippedCount = 0;
+    for (const repository of repositories) {
+      const [owner, name, ...extraSegments] = repository.split('/');
+      if (!owner || !name || extraSegments.length > 0) {
+        skippedCount += 1;
+        continue;
+      }
+      parsed.push({ owner, name });
+    }
+    if (parsed.length === 0) {
+      return { items: [], skippedCount, truncated: false };
+    }
+
+    const { query, variables } = buildOwnedRepositoriesQuery(parsed, first);
+    const client = this.createClient({ host, token });
+    const response = await client<GithubOwnedRepositoriesResponse>(
+      query,
+      variables,
+    );
+
+    const items: PullRequest[] = [];
+    let truncated = false;
+    parsed.forEach((_, index) => {
+      const pullRequests = response[`r${index}`]?.pullRequests;
+      if (!pullRequests) {
+        skippedCount += 1;
+        return;
+      }
+      if (pullRequests.totalCount > (pullRequests.nodes?.length ?? 0)) {
+        truncated = true;
+      }
+      for (const node of pullRequests.nodes ?? []) {
+        const pullRequest = node ? toPullRequest(node, host, false) : null;
+        if (pullRequest) {
+          items.push(pullRequest);
+        } else {
+          skippedCount += 1;
+        }
+      }
+    });
+
+    return { items, skippedCount, truncated };
   }
 
   private createClient({

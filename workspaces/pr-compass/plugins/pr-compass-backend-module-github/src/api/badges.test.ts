@@ -216,6 +216,39 @@ describe('classifyGithubBadge', () => {
     });
   });
 
+  describe('not awaiting review (owned repositories)', () => {
+    it('classifies a pull request without a viewer review as InProgress', () => {
+      expect(classifyGithubBadge(githubPullRequestNode(), false)).toBe(
+        PullRequestBadges.InProgress,
+      );
+    });
+
+    it('classifies a stale approval as InProgress', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved, {
+              onCurrentHead: false,
+            }),
+          }),
+          false,
+        ),
+      ).toBe(PullRequestBadges.InProgress);
+    });
+
+    it('classifies an approved, green pull request as MergeReady', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+            ...MERGE_READY,
+          }),
+          false,
+        ),
+      ).toBe(PullRequestBadges.MergeReady);
+    });
+  });
+
   describe('MergeReady', () => {
     it('classifies an approved, mergeable pull request with satisfied reviews and checks', () => {
       expect(

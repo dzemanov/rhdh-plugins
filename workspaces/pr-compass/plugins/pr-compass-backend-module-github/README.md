@@ -53,7 +53,7 @@ The module runs two GitHub searches, most recently updated first, and deduplicat
 
 Pull requests outside the catalog are included. Review requests take priority for the `prCompass.maxPullRequests` gather cap. At most 50 pull requests are fetched per search request and 20 search requests are made per list call; pull requests left out are reported as truncated.
 
-GitHub team review requests and pull requests from owned repositories are not gathered yet.
+When owned repositories are requested, their most recently updated open pull requests are gathered too, in batches of 25 repositories per request with 10 pull requests each.
 
 ## Badges
 
@@ -63,7 +63,7 @@ Each pull request is classified relative to the signed-in user. See the [PR Comp
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `NeedsReview` | The user owes a review: their latest review is neither an approval nor a change request on the current head. Drafts never count.       |
 | `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied. |
-| `InProgress`  | Everything else.                                                                                                                       |
+| `InProgress`  | Everything else, including drafts and pull requests from owned repositories where nobody awaits the user's review.                     |
 
 `MergeReady` is independent of the GitHub auto-merge setting.
 

@@ -83,6 +83,21 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.NeedsReview);
     });
 
+    it('classifies a change request on an older head as owed again', () => {
+      // The author claims to have addressed the feedback, often with a
+      // re-request, which is why the pull request is in the gather set.
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(
+              GithubReviewStates.ChangesRequested,
+              { onCurrentHead: false },
+            ),
+          }),
+        ),
+      ).toBe(PullRequestBadges.NeedsReview);
+    });
+
     it('classifies an approval without a commit', () => {
       expect(
         classifyGithubBadge(
@@ -122,19 +137,6 @@ describe('classifyGithubBadge', () => {
           githubPullRequestNode({
             viewerLatestReview: viewerReview(
               GithubReviewStates.ChangesRequested,
-            ),
-          }),
-        ),
-      ).toBe(PullRequestBadges.InProgress);
-    });
-
-    it('classifies a viewer change request on an older head', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            viewerLatestReview: viewerReview(
-              GithubReviewStates.ChangesRequested,
-              { onCurrentHead: false },
             ),
           }),
         ),

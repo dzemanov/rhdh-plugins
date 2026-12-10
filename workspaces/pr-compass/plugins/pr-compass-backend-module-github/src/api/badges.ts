@@ -31,13 +31,13 @@ import {
  *
  * - `NeedsReview` — the user still owes a review on the current head: the
  *   pull request directly requests their review and their latest review is
- *   neither an approval of the current head nor a change request. A draft is
+ *   neither an approval nor a change request on the current head. A draft is
  *   never `NeedsReview`.
  * - `MergeReady` — the user does not owe a review, the pull request is not a
  *   draft, GitHub reports it mergeable, and required reviews and checks are
  *   satisfied.
  * - `InProgress` — everything else, including drafts and pull requests where
- *   the user already requested changes.
+ *   the user's change request on the current head still stands.
  *
  * @internal
  */
@@ -48,15 +48,18 @@ export function classifyGithubBadge(
     return PullRequestBadges.InProgress;
   }
 
+  // A review counts only while the head it was given on is still current.
+  // On an older head it is stale: approving an older head means the user
+  // owes a review again, and a change request against an older head means
+  // the author claims to have addressed it, often with a re-request.
   const review = node.viewerLatestReview;
-  if (review?.state === GithubReviewStates.ChangesRequested) {
+  const onCurrentHead = review?.commit?.oid === node.headRefOid;
+  if (review?.state === GithubReviewStates.ChangesRequested && onCurrentHead) {
     return PullRequestBadges.InProgress;
   }
 
-  // An approval counts only while the head it was given on is still current.
   const approvedCurrentHead =
-    review?.state === GithubReviewStates.Approved &&
-    review?.commit?.oid === node.headRefOid;
+    review?.state === GithubReviewStates.Approved && onCurrentHead;
   if (!approvedCurrentHead) {
     return PullRequestBadges.NeedsReview;
   }

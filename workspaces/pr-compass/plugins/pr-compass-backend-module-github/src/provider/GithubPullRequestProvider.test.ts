@@ -321,6 +321,45 @@ describe('GithubPullRequestProvider', () => {
         );
       });
 
+      it("excludes the viewer's own pull requests", async () => {
+        mockedGraphql.mockImplementation(async (query: string) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (query.includes('ownedRepositories')) {
+            return {
+              r0: {
+                pullRequests: {
+                  totalCount: 2,
+                  nodes: [
+                    githubPullRequestNode({
+                      number: 5,
+                      author: {
+                        __typename: 'User',
+                        login: 'jdoe',
+                        avatarUrl: 'https://avatars.example/jdoe',
+                      },
+                    }),
+                    githubPullRequestNode({ number: 6 }),
+                  ],
+                },
+              },
+            };
+          }
+          return searchResponse([]);
+        });
+
+        const result = await provider.listPullRequests({
+          ...LIST_OPTIONS,
+          ownedRepositories: ['acme/platform'],
+        });
+
+        expect(result.items.map(item => item.id)).toEqual([
+          'github.com/acme/platform#6',
+        ]);
+        expect(logger.warn).not.toHaveBeenCalled();
+      });
+
       it('reports truncation when a repository has more open pull requests', async () => {
         mockedGraphql.mockImplementation(async (query: string) => {
           if (query.includes('viewerLogin')) {

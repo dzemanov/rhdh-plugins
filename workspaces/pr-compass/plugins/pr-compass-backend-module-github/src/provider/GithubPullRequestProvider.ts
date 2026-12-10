@@ -218,6 +218,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
         token,
         repositories: batch,
         first: OPEN_PULL_REQUESTS_PER_REPOSITORY,
+        viewerLogin: login,
       });
       requests += 1;
       offset += batch.length;

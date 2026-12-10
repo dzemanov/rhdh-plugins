@@ -53,7 +53,7 @@ The module runs two GitHub searches, most recently updated first, and deduplicat
 
 Pull requests outside the catalog are included. Review requests take priority for the `prCompass.maxPullRequests` gather cap. At most 50 pull requests are fetched per search request and 20 search requests are made per list call; pull requests left out are reported as truncated.
 
-When owned repositories are requested, their most recently updated open pull requests are gathered too, in batches of 25 repositories per request with 10 pull requests each.
+When owned repositories are requested, their most recently updated open pull requests are gathered too, in batches of 25 repositories per request with at most 10 pull requests each. The user's own pull requests are not included.
 
 ## Badges
 

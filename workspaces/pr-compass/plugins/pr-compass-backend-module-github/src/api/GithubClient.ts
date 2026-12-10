@@ -74,6 +74,8 @@ export type GithubOwnedRepositoriesOptions = GithubRequestOptions & {
   repositories: string[];
   /** Open pull requests fetched per repository. */
   first: number;
+  /** Login of the caller, their own pull requests are excluded. */
+  viewerLogin: string;
 };
 
 /** Open pull requests of a batch of owned repositories. */
@@ -177,7 +179,7 @@ export class GithubClient {
   async getOwnedRepositoryPullRequests(
     options: GithubOwnedRepositoriesOptions,
   ): Promise<GithubOwnedRepositoriesPage> {
-    const { host, token, repositories, first } = options;
+    const { host, token, repositories, first, viewerLogin } = options;
 
     const parsed: Array<{ owner: string; name: string }> = [];
     let skippedCount = 0;
@@ -212,6 +214,9 @@ export class GithubClient {
         truncated = true;
       }
       for (const node of pullRequests.nodes ?? []) {
+        if (node?.author?.login === viewerLogin) {
+          continue;
+        }
         const pullRequest = node ? toPullRequest(node, host, false) : null;
         if (pullRequest) {
           items.push(pullRequest);

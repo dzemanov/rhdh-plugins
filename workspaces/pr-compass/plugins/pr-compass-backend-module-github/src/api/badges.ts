@@ -49,9 +49,6 @@ export function classifyGithubBadge(
   }
 
   // A review counts only while the head it was given on is still current.
-  // On an older head it is stale: approving an older head means the user
-  // owes a review again, and a change request against an older head means
-  // the author claims to have addressed it, often with a re-request.
   const review = node.viewerLatestReview;
   const onCurrentHead = review?.commit?.oid === node.headRefOid;
   if (review?.state === GithubReviewStates.ChangesRequested && onCurrentHead) {

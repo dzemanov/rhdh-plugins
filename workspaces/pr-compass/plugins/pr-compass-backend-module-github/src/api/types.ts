@@ -191,11 +191,11 @@ export type GithubViewerResponse = {
 };
 
 /**
- * Response of the review requests search query.
+ * Response of a pull request search query.
  *
  * @internal
  */
-export type GithubReviewRequestsResponse = {
+export type GithubSearchResponse = {
   search: {
     issueCount: number;
     pageInfo: { hasNextPage: boolean; endCursor: string | null };

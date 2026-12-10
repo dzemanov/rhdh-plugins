@@ -24,14 +24,13 @@ import type {
 import { toPullRequest, toPullRequestDetails } from './mappers';
 import { MAX_COMMENTS_PAGE_SIZE } from '../constants';
 import {
+  PULL_REQUESTS_SEARCH_QUERY,
   PULL_REQUEST_QUERY,
-  REVIEW_REQUESTS_QUERY,
   VIEWER_LOGIN_QUERY,
-  buildReviewRequestsSearchQuery,
 } from './queries';
 import type {
   GithubPullRequestResponse,
-  GithubReviewRequestsResponse,
+  GithubSearchResponse,
   GithubViewerResponse,
 } from './types';
 
@@ -45,18 +44,18 @@ export type GithubRequestOptions = {
   token: string;
 };
 
-/** Options for a review requests search. */
-export type GithubReviewRequestsOptions = GithubRequestOptions & {
-  /** Login of the caller, to search their review requests. */
-  login: string;
+/** Options for a pull request search. */
+export type GithubSearchOptions = GithubRequestOptions & {
+  /** GitHub search query for open pull requests. */
+  searchQuery: string;
   /** Number of pull requests to fetch, at most the search page size. */
   first: number;
   /** Cursor of the page to continue from. */
   after?: string;
 };
 
-/** A page of mapped review requests. */
-export type GithubReviewRequestsPage = {
+/** A page of mapped pull request search results. */
+export type GithubSearchPage = {
   /** Mapped pull requests of the page. */
   items: PullRequest[];
   /** Nodes that could not be mapped, e.g. without a resolvable repository. */
@@ -95,16 +94,16 @@ export class GithubClient {
     return response.viewer.login;
   }
 
-  /** Searches the open pull requests that directly request the login's review. */
-  async getReviewRequests(
-    options: GithubReviewRequestsOptions,
-  ): Promise<GithubReviewRequestsPage> {
-    const { host, token, login, first, after } = options;
+  /** Searches the open pull requests matching the given search query. */
+  async searchPullRequests(
+    options: GithubSearchOptions,
+  ): Promise<GithubSearchPage> {
+    const { host, token, searchQuery, first, after } = options;
     const client = this.createClient({ host, token });
-    const response = await client<GithubReviewRequestsResponse>(
-      REVIEW_REQUESTS_QUERY,
+    const response = await client<GithubSearchResponse>(
+      PULL_REQUESTS_SEARCH_QUERY,
       {
-        searchQuery: buildReviewRequestsSearchQuery(login),
+        searchQuery,
         first,
         after,
       },

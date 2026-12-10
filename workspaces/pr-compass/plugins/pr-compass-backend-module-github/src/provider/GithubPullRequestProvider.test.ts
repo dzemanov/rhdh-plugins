@@ -23,10 +23,19 @@ import {
   githubCommentNode,
   githubPullRequestDetailsNode,
   githubPullRequestNode,
+  viewerReview,
 } from '../../__fixtures__/githubNode';
 import { GithubPullRequestProvider } from './GithubPullRequestProvider';
 import { MAX_SEARCH_REQUESTS, SEARCH_PAGE_SIZE } from '../constants';
-import { buildReviewRequestsSearchQuery } from '../api/queries';
+import {
+  buildReviewedApprovedSearchQuery,
+  buildReviewRequestsSearchQuery,
+} from '../api/queries';
+import {
+  GithubReviewDecisions,
+  GithubReviewStates,
+  GithubStatusCheckStates,
+} from '../api/types';
 
 const mockedGraphql = jest.fn();
 const mockedDefaults = jest.fn((_arg: unknown) => mockedGraphql);
@@ -100,12 +109,17 @@ describe('GithubPullRequestProvider', () => {
 
   describe('listPullRequests', () => {
     it('gathers direct review requests with the caller login', async () => {
-      mockedGraphql.mockImplementation(async (query: string) => {
-        if (query.includes('viewerLogin')) {
-          return viewerResponse('jdoe');
-        }
-        return searchResponse([githubPullRequestNode({ number: 1 })]);
-      });
+      mockedGraphql.mockImplementation(
+        async (query: string, variables: { searchQuery?: string }) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (variables.searchQuery?.includes('reviewed-by')) {
+            return searchResponse([]);
+          }
+          return searchResponse([githubPullRequestNode({ number: 1 })]);
+        },
+      );
 
       const result = await provider.listPullRequests(LIST_OPTIONS);
 
@@ -121,10 +135,49 @@ describe('GithubPullRequestProvider', () => {
         truncated: false,
       });
       expect(mockedGraphql).toHaveBeenCalledWith(
-        expect.stringContaining('query reviewRequests'),
+        expect.stringContaining('query searchPullRequests'),
         expect.objectContaining({
           searchQuery: buildReviewRequestsSearchQuery('jdoe'),
           first: SEARCH_PAGE_SIZE,
+        }),
+      );
+    });
+
+    it('gathers approved pull requests reviewed by the caller', async () => {
+      mockedGraphql.mockImplementation(
+        async (query: string, variables: { searchQuery?: string }) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse('jdoe');
+          }
+          if (variables.searchQuery?.includes('reviewed-by')) {
+            return searchResponse([
+              githubPullRequestNode({
+                number: 7,
+                viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+                reviewDecision: GithubReviewDecisions.Approved,
+                statusCheckRollup: {
+                  state: GithubStatusCheckStates.Success,
+                },
+              }),
+            ]);
+          }
+          return searchResponse([]);
+        },
+      );
+
+      const result = await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(result.items).toEqual([
+        expect.objectContaining({
+          id: 'github.com/acme/platform#7',
+          badge: 'MergeReady',
+        }),
+      ]);
+      expect(result.truncated).toBe(false);
+      expect(mockedGraphql).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          searchQuery: buildReviewedApprovedSearchQuery('jdoe'),
         }),
       );
     });
@@ -169,11 +222,17 @@ describe('GithubPullRequestProvider', () => {
       );
     });
 
-    it('fetches pages until the search is exhausted', async () => {
+    it('fetches pages of both searches until they are exhausted', async () => {
       mockedGraphql.mockImplementation(
-        async (query: string, variables: { after?: string }) => {
+        async (
+          query: string,
+          variables: { after?: string; searchQuery?: string },
+        ) => {
           if (query.includes('viewerLogin')) {
             return viewerResponse();
+          }
+          if (variables.searchQuery?.includes('reviewed-by')) {
+            return searchResponse([]);
           }
           if (!variables.after) {
             return searchResponse(
@@ -191,11 +250,52 @@ describe('GithubPullRequestProvider', () => {
 
       expect(result.items).toHaveLength(SEARCH_PAGE_SIZE + 1);
       expect(result.truncated).toBe(false);
-      expect(mockedGraphql).toHaveBeenCalledTimes(3);
-      expect(mockedGraphql).toHaveBeenLastCalledWith(
+      // viewer + two review request pages + one approved search page
+      expect(mockedGraphql).toHaveBeenCalledTimes(4);
+      expect(mockedGraphql).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({ after: 'cursor-1' }),
       );
+    });
+
+    it('deduplicates pull requests across the searches', async () => {
+      const requested = githubPullRequestNode({ number: 1 });
+      mockedGraphql.mockImplementation(async (query: string) => {
+        if (query.includes('viewerLogin')) {
+          return viewerResponse();
+        }
+        return searchResponse([requested]);
+      });
+
+      const result = await provider.listPullRequests(LIST_OPTIONS);
+
+      expect(result.items.map(item => item.id)).toEqual([
+        'github.com/acme/platform#1',
+      ]);
+    });
+
+    it('skips the approved search when review requests fill the cap', async () => {
+      mockedGraphql.mockImplementation(
+        async (query: string, variables: { searchQuery?: string }) => {
+          if (query.includes('viewerLogin')) {
+            return viewerResponse();
+          }
+          if (variables.searchQuery?.includes('reviewed-by')) {
+            throw new Error('the approved search should not run');
+          }
+          return searchResponse([githubPullRequestNode({ number: 1 })]);
+        },
+      );
+
+      const result = await provider.listPullRequests({
+        ...LIST_OPTIONS,
+        limit: 1,
+      });
+
+      expect(result.items.map(item => item.id)).toEqual([
+        'github.com/acme/platform#1',
+      ]);
+      expect(result.truncated).toBe(false);
     });
 
     it('requests at most the remaining gather cap', async () => {

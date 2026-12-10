@@ -66,13 +66,17 @@ export const VIEWER_LOGIN_QUERY = `
 `;
 
 /**
- * Searches the open pull requests that directly request the caller's review.
- * Every field needed to classify a badge is part of the same response.
+ * Searches the open pull requests matching a search query. Every field
+ * needed to classify a badge is part of the same response.
  *
  * @internal
  */
-export const REVIEW_REQUESTS_QUERY = `
-  query reviewRequests($searchQuery: String!, $first: Int!, $after: String) {
+export const PULL_REQUESTS_SEARCH_QUERY = `
+  query searchPullRequests(
+    $searchQuery: String!
+    $first: Int!
+    $after: String
+  ) {
     search(query: $searchQuery, type: ISSUE, first: $first, after: $after) {
       issueCount
       pageInfo {
@@ -136,4 +140,15 @@ export const PULL_REQUEST_QUERY = `
  */
 export function buildReviewRequestsSearchQuery(login: string): string {
   return `is:pr is:open archived:false sort:updated-desc user-review-requested:${login}`;
+}
+
+/**
+ * Builds the GitHub search query for the open, approved pull requests the
+ * given user has reviewed — the pull requests that may be waiting on a
+ * merge — most recently updated first.
+ *
+ * @internal
+ */
+export function buildReviewedApprovedSearchQuery(login: string): string {
+  return `is:pr is:open archived:false sort:updated-desc reviewed-by:${login} review:approved`;
 }

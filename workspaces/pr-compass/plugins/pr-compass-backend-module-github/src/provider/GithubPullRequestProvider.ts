@@ -31,6 +31,10 @@ import {
 import { GithubClient } from '../api/GithubClient';
 import { toGithubPullRequestProviderError } from '../api/errors';
 import {
+  buildReviewedApprovedSearchQuery,
+  buildReviewRequestsSearchQuery,
+} from '../api/queries';
+import {
   GITHUB_PROVIDER_TYPE,
   MAX_SEARCH_REQUESTS,
   SEARCH_PAGE_SIZE,
@@ -72,7 +76,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
     const { host, token, limit } = options;
     try {
       const login = await this.client.getViewerLogin({ host, token });
-      return await this.gatherReviewRequests({ host, token, login, limit });
+      return await this.gatherPullRequests({ host, token, login, limit });
     } catch (error) {
       throw toGithubPullRequestProviderError(error, host);
     }
@@ -111,7 +115,14 @@ export class GithubPullRequestProvider implements PullRequestProvider {
     }
   }
 
-  private async gatherReviewRequests(options: {
+  /**
+   * Gathers the caller's pull requests: the open pull requests requesting
+   * their review first, then the approved ones they reviewed that may be
+   * waiting on a merge. Review requests take priority for the gather cap,
+   * pull requests are deduplicated across the searches, and the request
+   * budget is shared.
+   */
+  private async gatherPullRequests(options: {
     host: string;
     token: string;
     login: string;
@@ -120,54 +131,63 @@ export class GithubPullRequestProvider implements PullRequestProvider {
     const { host, token, login, limit } = options;
     const items: PullRequest[] = [];
     const seenIds = new Set<string>();
-    let after: string | undefined;
     let requests = 0;
-    let hasNextPage = true;
 
-    while (
-      items.length < limit &&
-      hasNextPage &&
-      requests < MAX_SEARCH_REQUESTS
-    ) {
-      const page = await this.client.getReviewRequests({
-        host,
-        token,
-        login,
-        first: Math.min(SEARCH_PAGE_SIZE, limit - items.length),
-        after,
-      });
-      requests += 1;
-
-      let skippedCount = page.skippedCount;
-      for (const pullRequest of page.items) {
-        if (seenIds.has(pullRequest.id)) {
-          skippedCount += 1;
-          continue;
-        }
-        if (items.length >= limit) {
-          break;
-        }
-        seenIds.add(pullRequest.id);
-        items.push(pullRequest);
+    for (const searchQuery of [
+      buildReviewRequestsSearchQuery(login),
+      buildReviewedApprovedSearchQuery(login),
+    ]) {
+      if (items.length >= limit || requests >= MAX_SEARCH_REQUESTS) {
+        break;
       }
-      if (skippedCount > 0) {
-        this.logger.warn(
-          `Skipped ${skippedCount} unusable or duplicate pull request(s) from GitHub host '${host}'`,
+
+      let after: string | undefined;
+      let hasNextPage = true;
+      while (
+        items.length < limit &&
+        hasNextPage &&
+        requests < MAX_SEARCH_REQUESTS
+      ) {
+        const page = await this.client.searchPullRequests({
+          host,
+          token,
+          searchQuery,
+          first: Math.min(SEARCH_PAGE_SIZE, limit - items.length),
+          after,
+        });
+        requests += 1;
+
+        let skippedCount = page.skippedCount;
+        for (const pullRequest of page.items) {
+          if (seenIds.has(pullRequest.id)) {
+            skippedCount += 1;
+            continue;
+          }
+          if (items.length >= limit) {
+            break;
+          }
+          seenIds.add(pullRequest.id);
+          items.push(pullRequest);
+        }
+        if (skippedCount > 0) {
+          this.logger.warn(
+            `Skipped ${skippedCount} unusable or duplicate pull request(s) from GitHub host '${host}'`,
+          );
+        }
+
+        hasNextPage = page.hasNextPage;
+        after = page.endCursor;
+      }
+
+      // The search has more matches than were gathered.
+      if (hasNextPage) {
+        this.logger.info(
+          `GitHub search '${searchQuery}' for host '${host}' was truncated after ${items.length} gathered pull requests`,
         );
+        return { items, truncated: true };
       }
-
-      hasNextPage = page.hasNextPage;
-      after = page.endCursor;
     }
 
-    const truncated =
-      hasNextPage && (items.length >= limit || requests >= MAX_SEARCH_REQUESTS);
-    if (truncated) {
-      this.logger.info(
-        `GitHub review requests for host '${host}' were truncated: more than ${items.length} pull requests match`,
-      );
-    }
-
-    return { items, truncated };
+    return { items, truncated: false };
   }
 }

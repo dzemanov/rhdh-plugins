@@ -77,7 +77,6 @@ export const PULL_REQUESTS_SEARCH_QUERY = `
     $after: String
   ) {
     search(query: $searchQuery, type: ISSUE, first: $first, after: $after) {
-      issueCount
       pageInfo {
         hasNextPage
         endCursor

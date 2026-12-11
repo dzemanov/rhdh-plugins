@@ -211,7 +211,6 @@ export type GithubViewerResponse = {
  */
 export type GithubSearchResponse = {
   search: {
-    issueCount: number;
     pageInfo: { hasNextPage: boolean; endCursor: string | null };
     nodes: Array<GithubPullRequestNode | null> | null;
   };

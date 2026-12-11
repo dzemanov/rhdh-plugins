@@ -46,7 +46,6 @@ function searchResponse(
 ) {
   return {
     search: {
-      issueCount: nodes.length,
       pageInfo: {
         hasNextPage: options.hasNextPage ?? false,
         endCursor: null,

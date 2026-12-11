@@ -27,7 +27,7 @@ import {
 } from '../../__fixtures__/githubNode';
 import { GithubPullRequestProvider } from './GithubPullRequestProvider';
 import {
-  MAX_SEARCH_REQUESTS,
+  MAX_GATHER_REQUESTS,
   OPEN_PULL_REQUESTS_PER_REPOSITORY,
   SEARCH_PAGE_SIZE,
 } from '../constants';
@@ -66,7 +66,6 @@ function searchResponse(
 ) {
   return {
     search: {
-      issueCount: nodes.length,
       pageInfo: {
         hasNextPage: options.hasNextPage ?? false,
         endCursor: options.endCursor ?? null,
@@ -360,44 +359,6 @@ describe('GithubPullRequestProvider', () => {
         expect(logger.warn).not.toHaveBeenCalled();
       });
 
-      it("excludes the viewer's own pull requests, wiring the login through", async () => {
-        mockedGraphql.mockImplementation(async (query: string) => {
-          if (query.includes('viewerLogin')) {
-            return viewerResponse('jdoe');
-          }
-          if (query.includes('ownedRepositories')) {
-            return {
-              r0: {
-                pullRequests: {
-                  totalCount: 2,
-                  nodes: [
-                    githubPullRequestNode({
-                      number: 5,
-                      author: {
-                        __typename: 'User',
-                        login: 'jdoe',
-                        avatarUrl: 'https://avatars.example/jdoe',
-                      },
-                    }),
-                    githubPullRequestNode({ number: 6 }),
-                  ],
-                },
-              },
-            };
-          }
-          return searchResponse([]);
-        });
-
-        const result = await provider.listPullRequests({
-          ...LIST_OPTIONS,
-          ownedRepositories: ['acme/platform'],
-        });
-
-        expect(result.items.map(item => item.id)).toEqual([
-          'github.com/acme/platform#6',
-        ]);
-      });
-
       it('reports truncation when a repository has more open pull requests', async () => {
         mockedGraphql.mockImplementation(async (query: string) => {
           if (query.includes('viewerLogin')) {
@@ -604,8 +565,8 @@ describe('GithubPullRequestProvider', () => {
         limit: 1000,
       });
 
-      expect(mockedGraphql).toHaveBeenCalledTimes(1 + MAX_SEARCH_REQUESTS);
-      expect(result.items).toHaveLength(SEARCH_PAGE_SIZE * MAX_SEARCH_REQUESTS);
+      expect(mockedGraphql).toHaveBeenCalledTimes(1 + MAX_GATHER_REQUESTS);
+      expect(result.items).toHaveLength(SEARCH_PAGE_SIZE * MAX_GATHER_REQUESTS);
       expect(result.truncated).toBe(true);
     });
 

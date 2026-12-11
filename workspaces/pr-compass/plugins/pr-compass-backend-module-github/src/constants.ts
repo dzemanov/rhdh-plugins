@@ -20,8 +20,8 @@ export const GITHUB_PROVIDER_TYPE = 'github';
 /** Pull requests fetched per GitHub search request. */
 export const SEARCH_PAGE_SIZE = 50;
 
-/** Upper bound on search requests per list call. */
-export const MAX_SEARCH_REQUESTS = 20;
+/** Upper bound on gather requests per list call, shared across the searches and the owned repository batches. */
+export const MAX_GATHER_REQUESTS = 20;
 
 /** GitHub caps connection page sizes at 100 items. */
 export const MAX_COMMENTS_PAGE_SIZE = 100;

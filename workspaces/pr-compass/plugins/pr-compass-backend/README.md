@@ -73,6 +73,7 @@ Owned repositories are resolved on a best-effort basis:
 
 - Source locations from `backstage.io/source-location` annotation with unusual URL layouts, such as an SCM served under a sub-path, may not resolve to the correct `owner/repo`.
 - Owned repositories are capped at 500 to bound how many repositories providers fetch per request.
+- Batches are queried in catalog order and the gather cap cuts them in that order, so pull requests may be left out of repositories later in the catalog even if they were updated more recently, the source is reported as truncated when that happens.
 
 ## API
 

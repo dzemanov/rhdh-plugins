@@ -36,7 +36,7 @@ import {
 } from '../api/queries';
 import {
   GITHUB_PROVIDER_TYPE,
-  MAX_SEARCH_REQUESTS,
+  MAX_GATHER_REQUESTS,
   OPEN_PULL_REQUESTS_PER_REPOSITORY,
   OWNED_REPOSITORIES_PER_REQUEST,
   SEARCH_PAGE_SIZE,
@@ -166,7 +166,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
       buildReviewRequestsSearchQuery(login),
       buildReviewedApprovedSearchQuery(login),
     ]) {
-      if (items.length >= limit || requests >= MAX_SEARCH_REQUESTS) {
+      if (items.length >= limit || requests >= MAX_GATHER_REQUESTS) {
         break;
       }
 
@@ -175,7 +175,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
       while (
         items.length < limit &&
         hasNextPage &&
-        requests < MAX_SEARCH_REQUESTS
+        requests < MAX_GATHER_REQUESTS
       ) {
         const page = await this.client.searchPullRequests({
           host,
@@ -207,7 +207,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
     while (
       offset < owned.length &&
       items.length < limit &&
-      requests < MAX_SEARCH_REQUESTS
+      requests < MAX_GATHER_REQUESTS
     ) {
       const batch = owned.slice(
         offset,

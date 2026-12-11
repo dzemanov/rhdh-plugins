@@ -83,7 +83,6 @@ describe('GithubClient', () => {
     it('maps a page of results', async () => {
       mockedGraphql.mockResolvedValue({
         search: {
-          issueCount: 2,
           pageInfo: { hasNextPage: true, endCursor: 'cursor-1' },
           nodes: [githubPullRequestNode({ number: 1 }), null],
         },

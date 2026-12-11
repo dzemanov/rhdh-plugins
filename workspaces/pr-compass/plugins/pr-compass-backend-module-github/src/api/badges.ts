@@ -32,16 +32,16 @@ import {
  * Classifies a GitHub pull request relative to the signed-in user, by the
  * reason it was gathered.
  *
- * - `NeedsReview` — the pull request is gathered because it requests the
- *   user's review — directly, from a team they belong to, or by an explicit
- *   re-request — or because they reviewed it and their review was given on
- *   an older head.
+ * - `NeedsReview` — only pull requests whose review the author requests:
+ *   directly, from a team the user belongs to, or by an explicit re-request
+ *   after the user already reviewed.
  * - `MergeReady` — the user approved the current head and GitHub reports
  *   the pull request mergeable, with any required reviews satisfied and
  *   checks green.
- * - `InProgress` — everything else: drafts, a change request standing on
- *   the current head, other engagement with the current head, and
- *   owned-repository pull requests.
+ * - `InProgress` — everything else. In line with GitHub, nothing awaits the
+ *   user on a pull request they already reviewed: GitHub cleared the review
+ *   request when they reviewed, and the author can still be working on it.
+ *   It shows up for them again once the author re-requests their review.
  *
  * A draft is never `NeedsReview`.
  *
@@ -55,15 +55,16 @@ export function classifyGithubBadge(
     return PullRequestBadges.InProgress;
   }
 
-  const review = node.viewerLatestReview;
-  const onCurrentHead = review?.commit?.oid === node.headRefOid;
-
   if (reason === GithubBadgeReasons.RequestedReview) {
     // The request stands whether the user left a review or not: the author
     // may have re-requested after their review, or a team request is not
-    // cleared by an individual review.
+    // cleared by an individual review. This is the only path to
+    // `NeedsReview` — without a request, nothing awaits the user.
     return PullRequestBadges.NeedsReview;
   }
+
+  const review = node.viewerLatestReview;
+  const onCurrentHead = review?.commit?.oid === node.headRefOid;
 
   if (review?.state === GithubReviewStates.Approved && onCurrentHead) {
     // Null means the repository requires no reviews.
@@ -79,15 +80,9 @@ export function classifyGithubBadge(
       : PullRequestBadges.InProgress;
   }
 
-  // A change request, comment, or dismissal the user left on the current
-  // head counts as engagement; nothing awaits them.
-  if (onCurrentHead) {
-    return PullRequestBadges.InProgress;
-  }
-
-  // No review, or a review given on an older head. Reviewed pull requests
-  // owe a re-look; owned-repository pull requests owe nothing.
-  return reason === GithubBadgeReasons.Reviewed
-    ? PullRequestBadges.NeedsReview
-    : PullRequestBadges.InProgress;
+  // Everything else is `InProgress`: a change request, comment, or dismissal
+  // on the current head, a review given on an older head, no review at all.
+  // GitHub shows the user nothing to act on until the author re-requests
+  // their review, which is gathered under `RequestedReview` instead.
+  return PullRequestBadges.InProgress;
 }

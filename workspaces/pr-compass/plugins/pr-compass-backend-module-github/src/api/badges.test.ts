@@ -214,7 +214,7 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies a stale approval as owed a re-look', () => {
+    it('classifies a stale approval as InProgress until a re-request', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
@@ -224,10 +224,10 @@ describe('classifyGithubBadge', () => {
           }),
           Reviewed,
         ),
-      ).toBe(PullRequestBadges.NeedsReview);
+      ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies a stale change request as owed a re-look', () => {
+    it('classifies a stale change request as InProgress until a re-request', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
@@ -238,7 +238,7 @@ describe('classifyGithubBadge', () => {
           }),
           Reviewed,
         ),
-      ).toBe(PullRequestBadges.NeedsReview);
+      ).toBe(PullRequestBadges.InProgress);
     });
 
     it('classifies a draft even when otherwise merge ready', () => {

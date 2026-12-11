@@ -143,7 +143,7 @@ export type GithubViewerReview = {
 export const GithubBadgeReasons = {
   /** The pull request directly requests the viewer's review. */
   RequestedReview: 'RequestedReview',
-  /** The viewer reviewed the pull request; it is open and approved. */
+  /** The viewer reviewed the pull request, it is open and approved. */
   Reviewed: 'Reviewed',
   /** The pull request is in a repository the viewer owns. */
   OwnedRepository: 'OwnedRepository',

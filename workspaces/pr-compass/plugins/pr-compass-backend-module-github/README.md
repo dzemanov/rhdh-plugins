@@ -59,11 +59,11 @@ When owned repositories are requested, their most recently updated open pull req
 
 Each pull request is classified relative to the signed-in user. See the [PR Compass backend plugin README](../pr-compass-backend/README.md#badges) for the badge API.
 
-| Badge         | Rule                                                                                                                                   |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `NeedsReview` | The user owes a review: their latest review is neither an approval nor a change request on the current head. Drafts never count.       |
-| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied. |
-| `InProgress`  | Everything else, including drafts and pull requests from owned repositories where nobody awaits the user's review.                     |
+| Badge         | Rule                                                                                                                                                                                                                              |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NeedsReview` | The pull request requests the user's review and they have no review on the current head — or the author re-requested their review after an approval, or their review was given on an older head. Draft pull requests never count. |
+| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied.                                                                                            |
+| `InProgress`  | Everything else, including drafts, a change request, comment, or dismissal standing on the current head, the user's own pull requests, and pull requests from owned repositories where nobody awaits the user's review.           |
 
 `MergeReady` is independent of the GitHub auto-merge setting.
 

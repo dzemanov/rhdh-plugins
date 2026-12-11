@@ -29,11 +29,13 @@ import {
   PULL_REQUEST_QUERY,
   VIEWER_LOGIN_QUERY,
 } from './queries';
-import type {
-  GithubOwnedRepositoriesResponse,
-  GithubPullRequestResponse,
-  GithubSearchResponse,
-  GithubViewerResponse,
+import {
+  GithubBadgeReasons,
+  type GithubBadgeReason,
+  type GithubOwnedRepositoriesResponse,
+  type GithubPullRequestResponse,
+  type GithubSearchResponse,
+  type GithubViewerResponse,
 } from './types';
 
 type GithubGraphqlClient = typeof graphql;
@@ -50,6 +52,8 @@ export type GithubRequestOptions = {
 export type GithubSearchOptions = GithubRequestOptions & {
   /** GitHub search query for open pull requests. */
   searchQuery: string;
+  /** The reason the results are gathered, for badge classification. */
+  reason: GithubBadgeReason;
   /** Number of pull requests to fetch, at most the search page size. */
   first: number;
   /** Cursor of the page to continue from. */
@@ -119,7 +123,7 @@ export class GithubClient {
   async searchPullRequests(
     options: GithubSearchOptions,
   ): Promise<GithubSearchPage> {
-    const { host, token, searchQuery, first, after } = options;
+    const { host, token, searchQuery, reason, first, after } = options;
     const client = this.createClient({ host, token });
     const response = await client<GithubSearchResponse>(
       PULL_REQUESTS_SEARCH_QUERY,
@@ -133,7 +137,7 @@ export class GithubClient {
     const items: PullRequest[] = [];
     let skippedCount = 0;
     for (const node of response.search.nodes ?? []) {
-      const pullRequest = node ? toPullRequest(node, host) : null;
+      const pullRequest = node ? toPullRequest(node, host, reason) : null;
       if (pullRequest) {
         items.push(pullRequest);
       } else {
@@ -173,8 +177,7 @@ export class GithubClient {
 
   /**
    * Fetches the most recently updated open pull requests of a batch of
-   * owned repositories. Their classification treats the caller as not
-   * awaiting review.
+   * owned repositories.
    */
   async getOwnedRepositoryPullRequests(
     options: GithubOwnedRepositoriesOptions,
@@ -217,7 +220,9 @@ export class GithubClient {
         if (node?.author?.login === viewerLogin) {
           continue;
         }
-        const pullRequest = node ? toPullRequest(node, host, false) : null;
+        const pullRequest = node
+          ? toPullRequest(node, host, GithubBadgeReasons.OwnedRepository)
+          : null;
         if (pullRequest) {
           items.push(pullRequest);
         } else {

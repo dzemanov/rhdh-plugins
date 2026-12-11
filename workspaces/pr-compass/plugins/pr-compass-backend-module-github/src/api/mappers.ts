@@ -27,8 +27,10 @@ import { classifyGithubBadge } from './badges';
 import { GITHUB_PROVIDER_TYPE } from '../constants';
 import {
   GithubActorTypes,
+  GithubBadgeReasons,
   GithubStatusCheckStates,
   type GithubActor,
+  type GithubBadgeReason,
   type GithubPullRequestDetailsNode,
   type GithubPullRequestNode,
   type GithubStatusCheckState,
@@ -99,7 +101,7 @@ export function toCIState(
 export function toPullRequest(
   node: GithubPullRequestNode,
   host: string,
-  awaitingViewerReview = true,
+  reason: GithubBadgeReason = GithubBadgeReasons.RequestedReview,
 ): PullRequest | null {
   const repo = node.repository?.nameWithOwner;
   if (!repo) {
@@ -114,7 +116,7 @@ export function toPullRequest(
     repo,
     number: node.number,
     updatedAt: node.updatedAt,
-    badge: classifyGithubBadge(node, awaitingViewerReview),
+    badge: classifyGithubBadge(node, reason),
     author: toScmUser(node.author, host),
   };
 }
@@ -147,6 +149,7 @@ export function toPullRequestDetails(
       updatedAt: comment.updatedAt,
     });
   }
+  comments.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 
   return {
     ...pullRequest,

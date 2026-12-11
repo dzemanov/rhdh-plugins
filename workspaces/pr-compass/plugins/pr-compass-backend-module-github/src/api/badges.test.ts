@@ -21,11 +21,14 @@ import {
 } from '../../__fixtures__/githubNode';
 import { classifyGithubBadge } from './badges';
 import {
+  GithubBadgeReasons,
   GithubMergeableStates,
   GithubReviewDecisions,
   GithubReviewStates,
   GithubStatusCheckStates,
 } from './types';
+
+const { Reviewed, OwnedRepository } = GithubBadgeReasons;
 
 const MERGE_READY = {
   mergeable: GithubMergeableStates.Mergeable,
@@ -34,38 +37,19 @@ const MERGE_READY = {
 };
 
 describe('classifyGithubBadge', () => {
-  describe('NeedsReview', () => {
-    it('classifies a pending direct request without a viewer review', () => {
+  describe('requested review', () => {
+    it('classifies a request without a viewer review as NeedsReview', () => {
       expect(classifyGithubBadge(githubPullRequestNode())).toBe(
         PullRequestBadges.NeedsReview,
       );
     });
 
-    it('classifies an unsubmitted (pending) viewer review', () => {
+    it('classifies a re-request after an approval of the current head as NeedsReview', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Pending),
-          }),
-        ),
-      ).toBe(PullRequestBadges.NeedsReview);
-    });
-
-    it('classifies a comment-only viewer review', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Commented),
-          }),
-        ),
-      ).toBe(PullRequestBadges.NeedsReview);
-    });
-
-    it('classifies a dismissed viewer review', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Dismissed),
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+            ...MERGE_READY,
           }),
         ),
       ).toBe(PullRequestBadges.NeedsReview);
@@ -84,8 +68,6 @@ describe('classifyGithubBadge', () => {
     });
 
     it('classifies a change request on an older head as owed again', () => {
-      // The author claims to have addressed the feedback, often with a
-      // re-request, which is why the pull request is in the gather set.
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
@@ -98,40 +80,7 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.NeedsReview);
     });
 
-    it('classifies an approval without a commit', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            viewerLatestReview: {
-              state: GithubReviewStates.Approved,
-              commit: null,
-            },
-          }),
-        ),
-      ).toBe(PullRequestBadges.NeedsReview);
-    });
-  });
-
-  describe('InProgress', () => {
-    it('classifies a draft even with a pending request', () => {
-      expect(
-        classifyGithubBadge(githubPullRequestNode({ isDraft: true })),
-      ).toBe(PullRequestBadges.InProgress);
-    });
-
-    it('classifies a draft even when otherwise merge ready', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            isDraft: true,
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-          }),
-        ),
-      ).toBe(PullRequestBadges.InProgress);
-    });
-
-    it('classifies a viewer change request on the current head', () => {
+    it('classifies a change request on the current head as InProgress', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
@@ -143,84 +92,150 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies an approved pull request with merge conflicts', () => {
+    it('classifies a comment on the current head as InProgress', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-            mergeable: GithubMergeableStates.Conflicting,
+            viewerLatestReview: viewerReview(GithubReviewStates.Commented),
           }),
         ),
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies an approved pull request with an unknown merge state', () => {
+    it('classifies a dismissal on the current head as InProgress', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-            mergeable: GithubMergeableStates.Unknown,
+            viewerLatestReview: viewerReview(GithubReviewStates.Dismissed),
           }),
         ),
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies an approved pull request with required reviews missing', () => {
+    it('classifies a draft even with a pending request', () => {
+      expect(
+        classifyGithubBadge(githubPullRequestNode({ isDraft: true })),
+      ).toBe(PullRequestBadges.InProgress);
+    });
+  });
+
+  describe('reviewed', () => {
+    it('classifies an approved, green pull request as MergeReady', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
             viewerLatestReview: viewerReview(GithubReviewStates.Approved),
             ...MERGE_READY,
-            reviewDecision: GithubReviewDecisions.ReviewRequired,
           }),
+          Reviewed,
+        ),
+      ).toBe(PullRequestBadges.MergeReady);
+    });
+
+    it('classifies an approved pull request in a repository without required reviews as MergeReady', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+            ...MERGE_READY,
+            reviewDecision: null,
+          }),
+          Reviewed,
+        ),
+      ).toBe(PullRequestBadges.MergeReady);
+    });
+
+    it('classifies an approved pull request with an outstanding change request from someone else as InProgress', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+            ...MERGE_READY,
+            reviewDecision: GithubReviewDecisions.ChangesRequested,
+          }),
+          Reviewed,
         ),
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies an approved pull request with failing checks', () => {
+    it.each([
+      ['merge conflicts', { mergeable: GithubMergeableStates.Conflicting }],
+      ['an unknown merge state', { mergeable: GithubMergeableStates.Unknown }],
+      [
+        'required reviews missing',
+        { reviewDecision: GithubReviewDecisions.ReviewRequired },
+      ],
+      [
+        'failing checks',
+        { statusCheckRollup: { state: GithubStatusCheckStates.Failure } },
+      ],
+      [
+        'pending checks',
+        { statusCheckRollup: { state: GithubStatusCheckStates.Pending } },
+      ],
+      ['no checks', { statusCheckRollup: null }],
+    ])(
+      'classifies an approved pull request with %s as InProgress',
+      (_name, overrides) => {
+        expect(
+          classifyGithubBadge(
+            githubPullRequestNode({
+              viewerLatestReview: viewerReview(GithubReviewStates.Approved),
+              ...MERGE_READY,
+              ...overrides,
+            }),
+            Reviewed,
+          ),
+        ).toBe(PullRequestBadges.InProgress);
+      },
+    );
+
+    it('classifies a stale approval as owed a re-look', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-            statusCheckRollup: { state: GithubStatusCheckStates.Failure },
+            viewerLatestReview: viewerReview(GithubReviewStates.Approved, {
+              onCurrentHead: false,
+            }),
           }),
+          Reviewed,
         ),
-      ).toBe(PullRequestBadges.InProgress);
+      ).toBe(PullRequestBadges.NeedsReview);
     });
 
-    it('classifies an approved pull request with pending checks', () => {
+    it('classifies a stale change request as owed a re-look', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-            statusCheckRollup: { state: GithubStatusCheckStates.Pending },
+            viewerLatestReview: viewerReview(
+              GithubReviewStates.ChangesRequested,
+              { onCurrentHead: false },
+            ),
           }),
+          Reviewed,
         ),
-      ).toBe(PullRequestBadges.InProgress);
+      ).toBe(PullRequestBadges.NeedsReview);
     });
 
-    it('classifies an approved pull request without checks', () => {
+    it('classifies a draft even when otherwise merge ready', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
+            isDraft: true,
             viewerLatestReview: viewerReview(GithubReviewStates.Approved),
             ...MERGE_READY,
-            statusCheckRollup: null,
           }),
+          Reviewed,
         ),
       ).toBe(PullRequestBadges.InProgress);
     });
   });
 
-  describe('not awaiting review (owned repositories)', () => {
+  describe('owned repository', () => {
     it('classifies a pull request without a viewer review as InProgress', () => {
-      expect(classifyGithubBadge(githubPullRequestNode(), false)).toBe(
-        PullRequestBadges.InProgress,
-      );
+      expect(
+        classifyGithubBadge(githubPullRequestNode(), OwnedRepository),
+      ).toBe(PullRequestBadges.InProgress);
     });
 
     it('classifies a stale approval as InProgress', () => {
@@ -231,56 +246,32 @@ describe('classifyGithubBadge', () => {
               onCurrentHead: false,
             }),
           }),
-          false,
+          OwnedRepository,
         ),
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies an approved, green pull request as MergeReady', () => {
+    it('classifies an approved pull request as MergeReady when it is ready', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
             viewerLatestReview: viewerReview(GithubReviewStates.Approved),
             ...MERGE_READY,
           }),
-          false,
-        ),
-      ).toBe(PullRequestBadges.MergeReady);
-    });
-  });
-
-  describe('MergeReady', () => {
-    it('classifies an approved, mergeable pull request with satisfied reviews and checks', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-          }),
+          OwnedRepository,
         ),
       ).toBe(PullRequestBadges.MergeReady);
     });
 
-    it('classifies an approved pull request in a repository without required reviews', () => {
+    it('classifies a change request on the current head as InProgress', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-            reviewDecision: null,
+            viewerLatestReview: viewerReview(
+              GithubReviewStates.ChangesRequested,
+            ),
           }),
-        ),
-      ).toBe(PullRequestBadges.MergeReady);
-    });
-
-    it('classifies an approved pull request with an outstanding change request from someone else', () => {
-      expect(
-        classifyGithubBadge(
-          githubPullRequestNode({
-            viewerLatestReview: viewerReview(GithubReviewStates.Approved),
-            ...MERGE_READY,
-            reviewDecision: GithubReviewDecisions.ChangesRequested,
-          }),
+          OwnedRepository,
         ),
       ).toBe(PullRequestBadges.InProgress);
     });

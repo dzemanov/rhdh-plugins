@@ -24,7 +24,11 @@ import {
   githubPullRequestNode,
   viewerReview,
 } from '../../__fixtures__/githubNode';
-import { GithubReviewStates, GithubStatusCheckStates } from './types';
+import {
+  GithubBadgeReasons,
+  GithubReviewStates,
+  GithubStatusCheckStates,
+} from './types';
 import {
   toCIState,
   toPullRequest,
@@ -150,6 +154,7 @@ describe('toPullRequest', () => {
           reviewDecision: 'APPROVED',
         }),
         'github.com',
+        GithubBadgeReasons.Reviewed,
       )?.badge,
     ).toBe('MergeReady');
   });
@@ -193,9 +198,9 @@ describe('toPullRequestDetails', () => {
       ciStatus: { state: PullRequestCIStates.Success },
       commentsTruncated: false,
     });
-    expect(details?.comments.map(comment => comment.id)).toEqual(['2', '1']);
+    expect(details?.comments.map(comment => comment.id)).toEqual(['1', '2']);
     expect(details?.comments[0]).toEqual({
-      id: '2',
+      id: '1',
       author: {
         id: 'github.com/bob',
         username: 'bob',
@@ -204,8 +209,8 @@ describe('toPullRequestDetails', () => {
         avatarUrl: 'https://avatars.example/bob',
       },
       body: 'Comment body',
-      createdAt: '2026-12-03T00:00:00Z',
-      updatedAt: '2026-12-03T00:00:00Z',
+      createdAt: '2026-12-02T00:00:00Z',
+      updatedAt: '2026-12-02T00:00:00Z',
     });
   });
 

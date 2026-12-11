@@ -136,6 +136,28 @@ export type GithubViewerReview = {
 };
 
 /**
+ * Reasons a pull request is gathered for the viewer.
+ *
+ * @internal
+ */
+export const GithubBadgeReasons = {
+  /** The pull request directly requests the viewer's review. */
+  RequestedReview: 'RequestedReview',
+  /** The viewer reviewed the pull request; it is open and approved. */
+  Reviewed: 'Reviewed',
+  /** The pull request is in a repository the viewer owns. */
+  OwnedRepository: 'OwnedRepository',
+} as const;
+
+/**
+ * A reason a pull request is gathered for the viewer.
+ *
+ * @internal
+ */
+export type GithubBadgeReason =
+  (typeof GithubBadgeReasons)[keyof typeof GithubBadgeReasons];
+
+/**
  * A pull request node of a GitHub GraphQL response.
  *
  * @internal

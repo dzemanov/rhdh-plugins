@@ -17,6 +17,7 @@
 import { ConfigReader } from '@backstage/config';
 import { githubPullRequestNode } from '../../__fixtures__/githubNode';
 import { GithubClient } from './GithubClient';
+import { GithubBadgeReasons } from './types';
 
 const mockedGraphql = jest.fn();
 const mockedDefaults = jest.fn((_arg: unknown) => mockedGraphql);
@@ -92,6 +93,7 @@ describe('GithubClient', () => {
         host: HOST,
         token: TOKEN,
         searchQuery: 'is:pr',
+        reason: GithubBadgeReasons.RequestedReview,
         first: 50,
       });
 
@@ -118,6 +120,7 @@ describe('GithubClient', () => {
         host: HOST,
         token: TOKEN,
         searchQuery: 'is:pr',
+        reason: GithubBadgeReasons.RequestedReview,
         first: 50,
       });
 

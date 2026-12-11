@@ -19,33 +19,35 @@ import {
   type PullRequestBadge,
 } from '@red-hat-developer-hub/backstage-plugin-pr-compass-common';
 import {
+  GithubBadgeReasons,
   GithubMergeableStates,
   GithubReviewDecisions,
   GithubReviewStates,
   GithubStatusCheckStates,
+  type GithubBadgeReason,
   type GithubPullRequestNode,
 } from './types';
 
 /**
- * Classifies a GitHub pull request relative to the signed-in user.
+ * Classifies a GitHub pull request relative to the signed-in user, by the
+ * reason it was gathered.
  *
- * - `NeedsReview` — the user still owes a review on the current head: the
- *   pull request directly requests their review and their latest review is
- *   neither an approval nor a change request on the current head.
- * - `MergeReady` — the user does not owe a review, GitHub reports pull request
- *   mergeable, any required reviews are satisfied, and checks are green.
- * - `InProgress` — everything else, including drafts and pull requests where
- *   the user's change request on the current head still stands.
- *
- * Pull requests not awaiting the user's review, e.g. from owned
- * repositories, are never `NeedsReview` — classify them with
- * `awaitingViewerReview` set to false.
+ * - `NeedsReview` — the user still owes a review: the pull request is
+ *   gathered because it requests their review, and they have no review on
+ *   the current head — none at all, a stale one given on an older head, or
+ *   an approval the author explicitly re-requested.
+ * - `MergeReady` — the user approved the current head and GitHub reports
+ *   the pull request mergeable, with any required reviews satisfied and
+ *   checks green.
+ * - `InProgress` — everything else: drafts, a change request, comment, or
+ *   dismissal standing on the current head, and owned-repository pull
+ *   requests that do not request the user's review.
  *
  * @internal
  */
 export function classifyGithubBadge(
   node: GithubPullRequestNode,
-  awaitingViewerReview = true,
+  reason: GithubBadgeReason = GithubBadgeReasons.RequestedReview,
 ): PullRequestBadge {
   if (node.isDraft) {
     return PullRequestBadges.InProgress;
@@ -53,28 +55,37 @@ export function classifyGithubBadge(
 
   const review = node.viewerLatestReview;
   const onCurrentHead = review?.commit?.oid === node.headRefOid;
-  if (review?.state === GithubReviewStates.ChangesRequested && onCurrentHead) {
-    return PullRequestBadges.InProgress;
-  }
-
   const approvedCurrentHead =
     review?.state === GithubReviewStates.Approved && onCurrentHead;
-  if (!approvedCurrentHead) {
-    return awaitingViewerReview
-      ? PullRequestBadges.NeedsReview
+
+  if (approvedCurrentHead) {
+    if (reason === GithubBadgeReasons.RequestedReview) {
+      // The author re-requested the review after the approval.
+      return PullRequestBadges.NeedsReview;
+    }
+
+    // Null means the repository requires no reviews.
+    const requiredReviewsSatisfied =
+      node.reviewDecision !== GithubReviewDecisions.ReviewRequired &&
+      node.reviewDecision !== GithubReviewDecisions.ChangesRequested;
+    const mergeReady =
+      node.mergeable === GithubMergeableStates.Mergeable &&
+      requiredReviewsSatisfied &&
+      node.statusCheckRollup?.state === GithubStatusCheckStates.Success;
+    return mergeReady
+      ? PullRequestBadges.MergeReady
       : PullRequestBadges.InProgress;
   }
 
-  // Null means the repository requires no reviews.
-  const requiredReviewsSatisfied =
-    node.reviewDecision !== GithubReviewDecisions.ReviewRequired &&
-    node.reviewDecision !== GithubReviewDecisions.ChangesRequested;
+  // A change request, comment, or dismissal on the current head means the
+  // user engaged; nothing awaits them.
+  if (onCurrentHead) {
+    return PullRequestBadges.InProgress;
+  }
 
-  const mergeReady =
-    node.mergeable === GithubMergeableStates.Mergeable &&
-    requiredReviewsSatisfied &&
-    node.statusCheckRollup?.state === GithubStatusCheckStates.Success;
-  return mergeReady
-    ? PullRequestBadges.MergeReady
-    : PullRequestBadges.InProgress;
+  // No review, an unsubmitted draft, or a review given on an older head.
+  if (reason === GithubBadgeReasons.OwnedRepository) {
+    return PullRequestBadges.InProgress;
+  }
+  return PullRequestBadges.NeedsReview;
 }

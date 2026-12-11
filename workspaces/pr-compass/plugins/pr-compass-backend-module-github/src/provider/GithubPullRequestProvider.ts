@@ -28,6 +28,7 @@ import {
   type ListPullRequestsResult,
   type PullRequestProvider,
 } from '@red-hat-developer-hub/backstage-plugin-pr-compass-node';
+import { GithubBadgeReasons, type GithubBadgeReason } from '../api/types';
 import { GithubClient } from '../api/GithubClient';
 import { toGithubPullRequestProviderError } from '../api/errors';
 import {
@@ -162,10 +163,14 @@ export class GithubPullRequestProvider implements PullRequestProvider {
       }
     };
 
-    for (const searchQuery of [
-      buildReviewRequestsSearchQuery(login),
-      buildReviewedApprovedSearchQuery(login),
-    ]) {
+    const searches: Array<[string, GithubBadgeReason]> = [
+      [
+        buildReviewRequestsSearchQuery(login),
+        GithubBadgeReasons.RequestedReview,
+      ],
+      [buildReviewedApprovedSearchQuery(login), GithubBadgeReasons.Reviewed],
+    ];
+    for (const [searchQuery, reason] of searches) {
       if (items.length >= limit || requests >= MAX_GATHER_REQUESTS) {
         break;
       }
@@ -181,6 +186,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
           host,
           token,
           searchQuery,
+          reason,
           first: Math.min(SEARCH_PAGE_SIZE, limit - items.length),
           after,
         });

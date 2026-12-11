@@ -59,11 +59,11 @@ When owned repositories are requested, their most recently updated open pull req
 
 Each pull request is classified relative to the signed-in user. See the [PR Compass backend plugin README](../pr-compass-backend/README.md#badges) for the badge API.
 
-| Badge         | Rule                                                                                                                                                                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `NeedsReview` | The pull request requests the user's review — directly or from their team — and their change request on the current head does not stand; or they reviewed it and their review was given on an older head. Draft pull requests never count. |
-| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied.                                                                                                     |
-| `InProgress`  | Everything else, including drafts, a standing change request, other past engagement, the user's own pull requests, and pull requests from owned repositories where nobody awaits the user's review.                                        |
+| Badge         | Rule                                                                                                                                                                                                                |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NeedsReview` | The pull request requests the user's review — directly, from a team they belong to, or by an explicit re-request; or they reviewed it and their review was given on an older head. Draft pull requests never count. |
+| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied.                                                                              |
+| `InProgress`  | Everything else, including drafts, a change request or comment no one has requested a follow-up for, the user's own pull requests, and pull requests from owned repositories where nobody awaits the user's review. |
 
 `MergeReady` is independent of the GitHub auto-merge setting.
 

@@ -80,7 +80,7 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.NeedsReview);
     });
 
-    it('classifies a change request on the current head as InProgress', () => {
+    it('classifies a request standing over a change request on the current head as NeedsReview', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
@@ -89,7 +89,7 @@ describe('classifyGithubBadge', () => {
             ),
           }),
         ),
-      ).toBe(PullRequestBadges.InProgress);
+      ).toBe(PullRequestBadges.NeedsReview);
     });
 
     it('classifies a request with a comment on the current head as NeedsReview', () => {

@@ -33,9 +33,9 @@ import {
  * reason it was gathered.
  *
  * - `NeedsReview` — the pull request is gathered because it requests the
- *   user's review — directly or from a team they belong to — and their
- *   change request on the current head does not stand, or because they
- *   reviewed it and their review was given on an older head.
+ *   user's review — directly, from a team they belong to, or by an explicit
+ *   re-request — or because they reviewed it and their review was given on
+ *   an older head.
  * - `MergeReady` — the user approved the current head and GitHub reports
  *   the pull request mergeable, with any required reviews satisfied and
  *   checks green.
@@ -59,14 +59,9 @@ export function classifyGithubBadge(
   const onCurrentHead = review?.commit?.oid === node.headRefOid;
 
   if (reason === GithubBadgeReasons.RequestedReview) {
-    // The author may re-request a review after a change request without
-    // pushing; the change request still stands and the author is not done.
-    if (
-      review?.state === GithubReviewStates.ChangesRequested &&
-      onCurrentHead
-    ) {
-      return PullRequestBadges.InProgress;
-    }
+    // The request stands whether the user left a review or not: the author
+    // may have re-requested after their review, or a team request is not
+    // cleared by an individual review.
     return PullRequestBadges.NeedsReview;
   }
 

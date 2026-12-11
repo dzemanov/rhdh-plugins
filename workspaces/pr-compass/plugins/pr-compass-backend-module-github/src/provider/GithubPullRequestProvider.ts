@@ -32,7 +32,7 @@ import { GithubBadgeReasons, type GithubBadgeReason } from '../api/types';
 import { GithubClient } from '../api/GithubClient';
 import { toGithubPullRequestProviderError } from '../api/errors';
 import {
-  buildReviewedApprovedSearchQuery,
+  buildReviewedSearchQuery,
   buildReviewRequestsSearchQuery,
 } from '../api/queries';
 import {
@@ -168,7 +168,7 @@ export class GithubPullRequestProvider implements PullRequestProvider {
         buildReviewRequestsSearchQuery(login),
         GithubBadgeReasons.RequestedReview,
       ],
-      [buildReviewedApprovedSearchQuery(login), GithubBadgeReasons.Reviewed],
+      [buildReviewedSearchQuery(login), GithubBadgeReasons.Reviewed],
     ];
     for (const [searchQuery, reason] of searches) {
       if (items.length >= limit || requests >= MAX_GATHER_REQUESTS) {

@@ -132,22 +132,22 @@ export const PULL_REQUEST_QUERY = `
 
 /**
  * Builds the search query for the pull requests requesting the user's
- * review.
+ * review, directly or from a team they belong to.
  *
  * @internal
  */
 export function buildReviewRequestsSearchQuery(login: string): string {
-  return `is:pr is:open archived:false sort:updated-desc user-review-requested:${login}`;
+  return `is:pr is:open archived:false sort:updated-desc review-requested:${login}`;
 }
 
 /**
- * Builds the GitHub search query for the open, approved pull requests the given
- * user has reviewed (may be waiting on a merge), most recently updated first.
+ * Builds the search query for the pull requests the user has reviewed where
+ * their review is no longer requested, most recently updated first.
  *
  * @internal
  */
-export function buildReviewedApprovedSearchQuery(login: string): string {
-  return `is:pr is:open archived:false sort:updated-desc reviewed-by:${login} review:approved`;
+export function buildReviewedSearchQuery(login: string): string {
+  return `is:pr is:open archived:false sort:updated-desc reviewed-by:${login} -review-requested:${login}`;
 }
 
 /**

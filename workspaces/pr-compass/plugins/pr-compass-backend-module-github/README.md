@@ -48,8 +48,8 @@ backend.start();
 
 The module runs two GitHub searches, most recently updated first, and deduplicates the results:
 
-- `user-review-requested:<login>` — open pull requests requesting the user's review.
-- `reviewed-by:<login> review:approved` — open, approved pull requests the user has reviewed, which may be waiting on a merge.
+- `review-requested:<login>` — open pull requests requesting the user's review, directly or from a team they belong to.
+- `reviewed-by:<login> -review-requested:<login>` — open pull requests the user has reviewed where nothing awaits them anymore: those ready to merge are classified `MergeReady`, the rest `InProgress`.
 
 Pull requests outside the catalog are included. Review requests take priority for the `prCompass.maxPullRequests` gather cap. At most 50 pull requests are fetched per search request and 20 search requests are made per list call; pull requests left out are reported as truncated.
 
@@ -59,11 +59,11 @@ When owned repositories are requested, their most recently updated open pull req
 
 Each pull request is classified relative to the signed-in user. See the [PR Compass backend plugin README](../pr-compass-backend/README.md#badges) for the badge API.
 
-| Badge         | Rule                                                                                                                                                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NeedsReview` | The pull request requests the user's review and they have no review on the current head — or the author re-requested their review after an approval, or their review was given on an older head. Draft pull requests never count. |
-| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied.                                                                                            |
-| `InProgress`  | Everything else, including drafts, a change request, comment, or dismissal standing on the current head, the user's own pull requests, and pull requests from owned repositories where nobody awaits the user's review.           |
+| Badge         | Rule                                                                                                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `NeedsReview` | The pull request requests the user's review — directly or from their team — and their change request on the current head does not stand; or they reviewed it and their review was given on an older head. Draft pull requests never count. |
+| `MergeReady`  | The user approved the current head, and GitHub reports the pull request mergeable with required reviews (if any) and checks satisfied.                                                                                                     |
+| `InProgress`  | Everything else, including drafts, a standing change request, other past engagement, the user's own pull requests, and pull requests from owned repositories where nobody awaits the user's review.                                        |
 
 `MergeReady` is independent of the GitHub auto-merge setting.
 

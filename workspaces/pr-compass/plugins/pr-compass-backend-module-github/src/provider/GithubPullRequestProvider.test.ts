@@ -32,7 +32,7 @@ import {
   SEARCH_PAGE_SIZE,
 } from '../constants';
 import {
-  buildReviewedApprovedSearchQuery,
+  buildReviewedSearchQuery,
   buildReviewRequestsSearchQuery,
 } from '../api/queries';
 import {
@@ -180,7 +180,7 @@ describe('GithubPullRequestProvider', () => {
       expect(mockedGraphql).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
-          searchQuery: buildReviewedApprovedSearchQuery('jdoe'),
+          searchQuery: buildReviewedSearchQuery('jdoe'),
         }),
       );
     });

@@ -44,7 +44,7 @@ describe('classifyGithubBadge', () => {
       );
     });
 
-    it('classifies a re-request after an approval of the current head as NeedsReview', () => {
+    it('classifies a request standing after an approval of the current head as NeedsReview', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
@@ -92,24 +92,24 @@ describe('classifyGithubBadge', () => {
       ).toBe(PullRequestBadges.InProgress);
     });
 
-    it('classifies a comment on the current head as InProgress', () => {
+    it('classifies a request with a comment on the current head as NeedsReview', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
             viewerLatestReview: viewerReview(GithubReviewStates.Commented),
           }),
         ),
-      ).toBe(PullRequestBadges.InProgress);
+      ).toBe(PullRequestBadges.NeedsReview);
     });
 
-    it('classifies a dismissal on the current head as InProgress', () => {
+    it('classifies a request with a dismissal on the current head as NeedsReview', () => {
       expect(
         classifyGithubBadge(
           githubPullRequestNode({
             viewerLatestReview: viewerReview(GithubReviewStates.Dismissed),
           }),
         ),
-      ).toBe(PullRequestBadges.InProgress);
+      ).toBe(PullRequestBadges.NeedsReview);
     });
 
     it('classifies a draft even with a pending request', () => {
@@ -189,6 +189,30 @@ describe('classifyGithubBadge', () => {
         ).toBe(PullRequestBadges.InProgress);
       },
     );
+
+    it('classifies a comment on the current head as InProgress', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(GithubReviewStates.Commented),
+          }),
+          Reviewed,
+        ),
+      ).toBe(PullRequestBadges.InProgress);
+    });
+
+    it('classifies a change request on the current head as InProgress', () => {
+      expect(
+        classifyGithubBadge(
+          githubPullRequestNode({
+            viewerLatestReview: viewerReview(
+              GithubReviewStates.ChangesRequested,
+            ),
+          }),
+          Reviewed,
+        ),
+      ).toBe(PullRequestBadges.InProgress);
+    });
 
     it('classifies a stale approval as owed a re-look', () => {
       expect(
